@@ -7,11 +7,13 @@ import { createSession } from './config/session.js';
 import passport from './config/passport.js';
 import customerRoute from './routes/customerRoute.js';
 import sellerRoute from './routes/sellerRoute.js';
+import { securityHeaders, apiLimiter, authLimiter } from './security.js';
 
 const app = express();
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(securityHeaders);
+app.use(express.json({ limit: '100kb' }));
+app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 app.use(cors({ origin: env.clientUrl, credentials: true }));
 app.use(cookieParser());
 
@@ -19,6 +21,9 @@ app.use(cookieParser());
 app.get('/api/health', (req, res) => {
     res.json({ ok: true });
 });
+
+app.use(apiLimiter);
+app.post(['/shoppingApp/:role/login', '/shoppingApp/:role/register'], authLimiter);
 
 app.use(createSession());
 app.use(passport.initialize());
@@ -51,6 +56,14 @@ app.get('/shoppingApp/logout', verifyToken, (req, res) => {
 });
 app.get('*', (req, res) => {
     res.status(404).json('Page Not Found!');
+});
+
+// Errors end up here. Log the details, but don't send them to the user.
+app.use((err, req, res, next) => {
+    console.error(err);
+    if (res.headersSent) return next(err);
+    const status = err.status || 500;
+    res.status(status).json({ message: status < 500 ? 'Invalid request' : 'Something went wrong' });
 });
 
 export default app;
