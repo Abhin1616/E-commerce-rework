@@ -1,4 +1,8 @@
 import 'dotenv/config';
+import dns from 'node:dns';
+
+// Some networks refuse the lookup that mongodb+srv addresses need. This lets .env name other DNS servers.
+if (process.env.DNS_SERVERS) dns.setServers(process.env.DNS_SERVERS.split(',').map((s) => s.trim()));
 
 // Stop at startup if something essential is missing, instead of failing on the first request.
 const required = ['MONGODB_URL', 'SECRET'];
