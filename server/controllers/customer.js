@@ -1,3 +1,4 @@
+import { sendError } from '../utils/errors.js';
 import Customer from '../models/customer.js';
 import jwt from 'jsonwebtoken';
 import Product from '../models/product.js';
@@ -17,19 +18,19 @@ export const register = async (req, res) => {
         // Check if the username already exists
         const existingUser = await Customer.findOne({ username });
         if (existingUser) {
-            return res.status(400).json({ error: 'A user with the given username is already registered' });
+            return sendError(res, 400, 'A user with the given username is already registered');
         }
 
         // Check if the email already exists
         const existingEmail = await Customer.findOne({ email });
         if (existingEmail) {
-            return res.status(400).json({ error: 'A user with the given email is already registered' });
+            return sendError(res, 400, 'A user with the given email is already registered');
         }
 
         // Check if the phone already exists
         const existingPhone = await Customer.findOne({ phone });
         if (existingPhone) {
-            return res.status(400).json({ error: 'A user with the given phone number is already registered' });
+            return sendError(res, 400, 'A user with the given phone number is already registered');
         }
 
         // Use passport-local-mongoose to register the user
@@ -37,7 +38,10 @@ export const register = async (req, res) => {
 
         res.status(201).json({ message: 'User registered successfully' });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        // 11000 is MongoDB's duplicate-key error: two sign-ups arrived at the same moment.
+        if (error.code === 11000 || error.name === 'UserExistsError') return sendError(res, 400, 'An account with these details already exists');
+        console.error(error);
+        sendError(res, 500, 'Something went wrong');
     }
 }
 
@@ -46,21 +50,21 @@ export const login = async (req, res, next, secret) => {
     try {
         const { identifier, password } = req.body;
         const user = await Customer.findOne({
-            $or: [{ username: identifier }, { email: identifier }]
+            $or: [{ username: identifier }, { email: identifier.toLowerCase() }]
         });
-        if (!user) {
-            return res.status(400).json('Invalid username or email');
-        }
+        // The same message for both cases, so nobody can find out which accounts exist.
+        const invalid = () => sendError(res, 400, 'Invalid username or password');
+        if (!user) return invalid();
 
-        user.authenticate(password, (err, authenticatedUser, error) => {
-            if (err) { return next(err); }
-            if (!authenticatedUser) { return res.status(400).json('Invalid username or email'); }
-            const token = jwt.sign({ sub: authenticatedUser._id, userType: 'customer' }, secret, { expiresIn: '1hr' });
-            res.cookie('acc_token', token, { httpOnly: true })
+        user.authenticate(password, (err, matched) => {
+            if (err) return next(err);
+            if (!matched) return invalid();
+            const token = jwt.sign({ sub: user._id, userType: 'customer', ver: user.tokenVersion }, secret, { expiresIn: '1h' });
             res.json({ token });
         });
     } catch (error) {
-        res.status(500).json("Something went wrong!");
+        console.error(error);
+        sendError(res, 500, 'Something went wrong');
     }
 }
 

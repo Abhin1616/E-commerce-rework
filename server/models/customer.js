@@ -2,6 +2,11 @@ import mongoose from 'mongoose';
 import passportLocalMongoose from 'passport-local-mongoose';
 
 const customerSchema = new mongoose.Schema({
+    // Logging out raises this number, which makes every older token invalid.
+    tokenVersion: {
+        type: Number,
+        default: 0
+    },
     name: {
         type: String,
         required: true

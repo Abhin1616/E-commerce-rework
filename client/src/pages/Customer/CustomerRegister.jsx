@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { errorMessage } from '../../lib/errorMessage';
 import { Link, useNavigate } from 'react-router-dom';
 import { enqueueSnackbar } from 'notistack'
 import { useForm } from 'react-hook-form';
@@ -68,7 +69,7 @@ const CustomerRegister = () => {
             })
             .catch((err) => {
                 console.log(err)
-                enqueueSnackbar(err.request.response, {
+                enqueueSnackbar(errorMessage(err), {
                     variant: 'error', autoHideDuration: 1500, anchorOrigin: {
                         vertical: 'top',
                         horizontal: 'center'

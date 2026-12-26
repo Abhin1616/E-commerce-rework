@@ -78,8 +78,11 @@ const Navbar = ({ setSearchTerm, setCategory, setSelectedCategory, selectedCateg
     const logout = () => {
         const token = localStorage.getItem("token");
         axios.get("http://localhost:3000/shoppingApp/logout", { headers: { Authorization: `Bearer ${token}` } })
-            .then(() => {
+            .catch((err) => console.log(err))
+            // Sign out on this device even if the token has expired or the server is unreachable.
+            .finally(() => {
                 localStorage.removeItem('token');
+                localStorage.removeItem('expiryTime');
                 localStorage.removeItem('userType');
                 delete axios.defaults.headers.common['Authorization'];
                 enqueueSnackbar("Logged Out Successfully", {
@@ -90,15 +93,6 @@ const Navbar = ({ setSearchTerm, setCategory, setSelectedCategory, selectedCateg
                 });
                 setIsAuthenticated(false);
                 navigate("/shoppingApp/login");
-            })
-            .catch((err) => {
-                console.log(err);
-                enqueueSnackbar(err.response.data.message, {
-                    variant: 'error', autoHideDuration: 1500, anchorOrigin: {
-                        vertical: 'top',
-                        horizontal: 'center'
-                    }
-                });
             });
     };
 

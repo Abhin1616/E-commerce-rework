@@ -5,7 +5,7 @@ import others from '../Profile Pics/default.jpg'
 import axios from 'axios'
 import { ChevronRightIcon } from "@heroicons/react/24/outline";
 import UserDetails from '../../components/UserDetails'
-import ManageAddresses from '../../components/manageAddresses'
+import ManageAddresses from '../../components/ManageAddresses'
 import { useLocation, useNavigate } from 'react-router-dom'
 
 const CustomerProfile = () => {

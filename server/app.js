@@ -1,12 +1,12 @@
 import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
-import jwt from 'jsonwebtoken';
 import { env } from './config/env.js';
 import { createSession } from './config/session.js';
 import passport from './config/passport.js';
 import customerRoute from './routes/customerRoute.js';
 import sellerRoute from './routes/sellerRoute.js';
+import { sendError } from './utils/errors.js';
 import { securityHeaders, apiLimiter, authLimiter } from './security.js';
 
 const app = express();
@@ -33,26 +33,24 @@ app.use('/shoppingApp/customer', customerRoute(env.secret, env.refreshSecret));
 app.use('/shoppingApp/seller', sellerRoute(env.secret, env.refreshSecret));
 
 const verifyToken = (req, res, next) => {
-    const token = req.headers.authorization?.split(' ')[1];
-    if (!token) {
-        return res.status(403).json({ message: 'Log in first' });
-    }
-    try {
-        const data = jwt.verify(token, env.secret);
-        req.user = data.user;
+    passport.authenticate('jwt', { session: false }, (err, user) => {
+        if (err) return next(err);
+        if (!user) return sendError(res, 403, 'Please log in again');
+        req.user = user;
         next();
-    } catch (err) {
-        const message = err.name === 'TokenExpiredError' ? 'Token expired. Log in again.' : 'Invalid token';
-        return res.status(403).json({ message });
-    }
+    })(req, res, next);
 };
 
 app.get('/shoppingApp/verify-token', verifyToken, (req, res) => {
     res.status(200).json({ message: 'Token valid' });
 });
-app.get('/shoppingApp/logout', verifyToken, (req, res) => {
-    res.clearCookie('acc_token');
-    res.json({ message: 'Logout successful' });
+app.get('/shoppingApp/logout', verifyToken, async (req, res, next) => {
+    try {
+        await req.user.constructor.updateOne({ _id: req.user._id }, { $inc: { tokenVersion: 1 } });
+        res.json({ message: 'Logout successful' });
+    } catch (error) {
+        next(error);
+    }
 });
 app.get('*', (req, res) => {
     res.status(404).json('Page Not Found!');

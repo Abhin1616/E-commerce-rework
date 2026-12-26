@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { errorMessage } from '../../lib/errorMessage';
 import { useNavigate } from 'react-router-dom';
 import { jwtDecode } from 'jwt-decode';
 import { enqueueSnackbar } from 'notistack'
@@ -35,7 +36,7 @@ const SellerLogin = () => {
                 navigate("/shoppingApp/seller/home", { replace: true })
             })
             .catch((err) => {
-                enqueueSnackbar(err.request.response, {
+                enqueueSnackbar(errorMessage(err), {
                     variant: 'error', autoHideDuration: 1500, anchorOrigin: {
                         vertical: 'top',
                         horizontal: 'center'

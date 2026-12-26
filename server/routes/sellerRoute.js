@@ -1,5 +1,7 @@
 import express from 'express'
 import passport from "passport";
+import { validate } from '../validate.js';
+import { loginSchema, sellerSchema } from '../joiSchemas.js';
 import jwt from 'jsonwebtoken';
 import { addProduct, editProduct, editProfile, home, login, register, viewAddedProducts, viewProduct, viewProfile, viewOrders, viewSalesStatistics, toggleIsAvailable, viewSingleOrder } from '../controllers/seller.js';
 import multer from 'multer';
@@ -42,8 +44,8 @@ const sellerRoute = (secret) => {
     router.get("/verify-token", isAuthenticated, (req, res) => {
         res.status(200).json({ message: "Token valid" });
     })
-    router.post('/register', register)
-    router.post('/login', (req, res, next) => login(req, res, next, secret))
+    router.post('/register', validate(sellerSchema), register)
+    router.post('/login', validate(loginSchema), (req, res, next) => login(req, res, next, secret))
     router.get("/home/products", isAuthenticated, viewAddedProducts)
     router.get('/home/products/:productId', isAuthenticated, viewProduct);
     router.patch('/home/products/:productId', isAuthenticated, upload.array('image'), editProduct);

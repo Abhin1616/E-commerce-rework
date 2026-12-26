@@ -1,6 +1,8 @@
 import express from 'express'
 import jwt from 'jsonwebtoken';
 import passport from "passport";
+import { validate } from '../validate.js';
+import { loginSchema, customerSchema } from '../joiSchemas.js';
 import { addAddress, addToCart, deleteAddress, editAddress, editProfile, home, login, orderHistory, orderProduct, profile, register, searchProduct, showCart, viewProduct, updateCart, showAllCategories, categorizeProducts, checkout, viewAddress } from '../controllers/customer.js';
 
 const customerRoutes = (secret) => {
@@ -74,8 +76,8 @@ const customerRoutes = (secret) => {
     router.get("/verify-token", isAuthenticated, (req, res) => {
         res.status(200).json({ message: "Token valid" });
     })
-    router.post('/register', register);
-    router.post('/login', (req, res, next) => login(req, res, next, secret))
+    router.post('/register', validate(customerSchema), register);
+    router.post('/login', validate(loginSchema), (req, res, next) => login(req, res, next, secret))
     router.get('/home', home);
 
     // Profile related routes

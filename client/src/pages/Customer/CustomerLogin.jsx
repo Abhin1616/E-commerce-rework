@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { errorMessage } from '../../lib/errorMessage';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { jwtDecode } from 'jwt-decode';
 import { useForm } from 'react-hook-form'
@@ -30,7 +31,7 @@ const CustomerLogin = () => {
                 navigate(location.state ? location.state.from : "/shoppingApp/home")
             })
             .catch((err) => {
-                enqueueSnackbar(err.request.response, {
+                enqueueSnackbar(errorMessage(err), {
                     variant: 'error', autoHideDuration: 1500, anchorOrigin: {
                         vertical: 'top',
                         horizontal: 'center'

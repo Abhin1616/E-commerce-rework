@@ -1,3 +1,4 @@
+import { sendError } from '../utils/errors.js';
 import Seller from '../models/seller.js';
 import jwt from 'jsonwebtoken';
 import { sellerSchema, productSchema, sellerEditSchema } from '../joiSchemas.js';
@@ -6,7 +7,6 @@ import Order from '../models/order.js';
 
 export const register = async (req, res) => {
     try {
-        console.log(req.body)
         const { error } = sellerSchema.validate(req.body);
         if (error) {
             return res.status(400).json({ error: error.details[0].message });
@@ -19,50 +19,49 @@ export const register = async (req, res) => {
         // Check if the username already exists
         const existingUsername = await Seller.findOne({ username });
         if (existingUsername) {
-            return res.status(400).json({ error: 'This username is already taken. Please try another.' });
+            return sendError(res, 400, 'This username is already taken. Please try another.');
         }
         // Check if the email already exists
         const existingEmail = await Seller.findOne({ email });
         if (existingEmail) {
-            return res.status(400).json({ error: 'An account with this email already exists. Please use a different email.' });
+            return sendError(res, 400, 'An account with this email already exists. Please use a different email.');
         }
 
         // Check if the business name already exists
         const existingBusiness = await Seller.findOne({ businessName });
         if (existingBusiness) {
-            return res.status(400).json({ error: 'The business name you have chosen is already in use. Please select a different name.' });
+            return sendError(res, 400, 'The business name you have chosen is already in use. Please select a different name.');
         }
         const user = await Seller.register(new Seller({ name, username, email, phone, businessName, gender, address }), password);
 
         res.status(201).json({ message: 'Seller registered successfully' });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        // 11000 is MongoDB's duplicate-key error: two sign-ups arrived at the same moment.
+        if (error.code === 11000 || error.name === 'UserExistsError') return sendError(res, 400, 'An account with these details already exists');
+        console.error(error);
+        sendError(res, 500, 'Something went wrong');
     }
 }
 
 export const login = async (req, res, next, secret) => {
     try {
         const { identifier, password } = req.body;
-        // Assuming you have a Seller model
         const seller = await Seller.findOne({
-            $or: [{ username: identifier }, { email: identifier }]
+            $or: [{ username: identifier }, { email: identifier.toLowerCase() }]
         });
+        // The same message for both cases, so nobody can find out which accounts exist.
+        const invalid = () => sendError(res, 400, 'Invalid username or password');
+        if (!seller) return invalid();
 
-        if (!seller) {
-            return res.status(400).json("Invalid username or password");
-        }
-
-        seller.authenticate(password, (err, authenticatedSeller, error) => {
-            if (err) { return next(err); }
-            if (!authenticatedSeller) { return res.status(400).json("Invalid username or password"); }
-            const token = jwt.sign({ sub: authenticatedSeller._id, userType: 'seller', username: seller.username }, secret, { expiresIn: '1h' });
-            res.cookie('acc_token', token, { httpOnly: true });
+        seller.authenticate(password, (err, matched) => {
+            if (err) return next(err);
+            if (!matched) return invalid();
+            const token = jwt.sign({ sub: seller._id, userType: 'seller', ver: seller.tokenVersion }, secret, { expiresIn: '1h' });
             res.json({ token });
-
         });
     } catch (error) {
-        res.status(500).json("Something went wrong!");
-
+        console.error(error);
+        sendError(res, 500, 'Something went wrong');
     }
 }
 

@@ -1,9 +1,15 @@
 import Joi from 'joi';
 
+// Both fields must be plain strings, so nobody can send a database query object instead.
+const loginSchema = Joi.object({
+    identifier: Joi.string().trim().max(100).required(),
+    password: Joi.string().max(128).required()
+}).unknown(false);
+
 const customerSchema = Joi.object({
-    name: Joi.string().required(),
+    name: Joi.string().trim().max(60).required(),
     username: Joi.string().alphanum().min(3).max(30).required(),
-    email: Joi.string().email().required(),
+    email: Joi.string().trim().lowercase().email().max(100).required(),
     gender: Joi.string().valid("male", "female", "others").required(),
     password: Joi.string()
         .pattern(new RegExp('^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&])[A-Za-z\\d@$!%*?&]{8,30}$'))
@@ -18,7 +24,7 @@ const customerSchema = Joi.object({
 }).unknown(false);
 
 const customerEditSchema = Joi.object({
-    name: Joi.string().required(),
+    name: Joi.string().trim().max(60).required(),
     gender: Joi.string().valid("male", "female", "others").required(),
     phone: Joi.number().custom((value, helper) => {
         if (value.toString().length !== 10) {
@@ -29,9 +35,9 @@ const customerEditSchema = Joi.object({
 }).unknown(false);
 
 const sellerSchema = Joi.object({
-    name: Joi.string().required(),
+    name: Joi.string().trim().max(60).required(),
     username: Joi.string().alphanum().min(3).max(30).required(),
-    email: Joi.string().email().required(),
+    email: Joi.string().trim().lowercase().email().max(100).required(),
     gender: Joi.string().valid("male", "female", "others").required(),
     password: Joi.string()
         .pattern(new RegExp('^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&])[A-Za-z\\d@$!%*?&]{8,30}$'))
@@ -43,10 +49,10 @@ const sellerSchema = Joi.object({
         }
         return value;
     }, 'Phone number validation').required(),
-    businessName: Joi.string().required(),
+    businessName: Joi.string().trim().max(80).required(),
     address: {
-        street: Joi.string().required(),
-        district: Joi.string().required(),
+        street: Joi.string().trim().max(120).required(),
+        district: Joi.string().trim().max(60).required(),
         state: Joi.string().valid("Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana",
             "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur",
             "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana",
@@ -60,10 +66,10 @@ const sellerSchema = Joi.object({
 
 
     }
-}).unknown(true);
+}).unknown(false);
 
 const sellerEditSchema = Joi.object({
-    name: Joi.string().required(),
+    name: Joi.string().trim().max(60).required(),
     phone: Joi.number().custom((value, helper) => {
         if (value.toString().length !== 10) {
             return helper.message('Phone number must have 10 digits.');
@@ -71,10 +77,10 @@ const sellerEditSchema = Joi.object({
         return value;
     }, 'Phone number validation').required(),
     gender: Joi.string().valid("male", "female", "others").required(),
-    businessName: Joi.string().required(),
+    businessName: Joi.string().trim().max(80).required(),
     address: {
-        street: Joi.string().required(),
-        district: Joi.string().required(),
+        street: Joi.string().trim().max(120).required(),
+        district: Joi.string().trim().max(60).required(),
         state: Joi.string().valid("Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana",
             "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur",
             "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana",
@@ -128,4 +134,4 @@ const orderSchema = Joi.object({
 }).unknown(true);
 
 
-export { customerSchema, sellerSchema, productSchema, addressSchema, customerEditSchema, sellerEditSchema, orderSchema };
+export { loginSchema, customerSchema, sellerSchema, productSchema, addressSchema, customerEditSchema, sellerEditSchema, orderSchema };

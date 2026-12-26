@@ -13,6 +13,7 @@ passport.use('seller-local', new LocalStrategy(Seller.authenticate()));
 const jwtOptions = {
     jwtFromRequest: ExtractJWT.fromAuthHeaderAsBearerToken(),
     secretOrKey: env.secret,
+    algorithms: ['HS256'],
 };
 
 passport.use(
@@ -25,7 +26,8 @@ passport.use(
                 user = await Seller.findById(jwtPayload.sub).exec();
             }
 
-            if (!user) {
+            // A token from before the last logout carries an old version number.
+            if (!user || jwtPayload.ver !== user.tokenVersion) {
                 return done(null, false);
             }
 
