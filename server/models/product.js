@@ -46,6 +46,10 @@ const productSchema = new mongoose.Schema({
 
 });
 
+// Indexes for the queries the shop and seller pages run most.
+productSchema.index({ isAvailable: 1, category: 1 });
+productSchema.index({ seller: 1 });
+
 const Product = mongoose.model('Product', productSchema);
 
 export default Product;

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import CardPayment from '../../components/CardPayment'
 import axios from 'axios';
+import { errorMessage } from '../../lib/errorMessage';
 import { enqueueSnackbar } from 'notistack';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -49,7 +50,7 @@ const CustomerCheckout = () => {
                 })
                 .catch((err) => {
                     setLoading(false)
-                    console.log(err)
+                    enqueueSnackbar(errorMessage(err), { variant: 'error' })
                 })
         } else {
             axios.post("http://localhost:3000/shoppingApp/customer/home/products/order", { payedPrice, paymentMethod, address }, {
@@ -63,7 +64,7 @@ const CustomerCheckout = () => {
                 })
                 .catch((err) => {
                     setLoading(false)
-                    console.log(err)
+                    enqueueSnackbar(errorMessage(err), { variant: 'error' })
                 })
         }
     }

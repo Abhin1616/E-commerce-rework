@@ -1,27 +1,21 @@
 {
   "dependencies": {
     "cloudinary": "^1.41.2",
-    "connect-mongo": "^5.1.0",
-    "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",
     "dotenv": "^16.3.1",
     "express": "^4.18.2",
     "express-rate-limit": "^8.7.6",
-    "express-session": "^1.17.3",
     "helmet": "^9.0.0",
     "joi": "^17.11.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.0.3",
     "multer": "^1.4.5-lts.1",
     "multer-storage-cloudinary": "^4.0.0",
-    "nodemon": "^3.0.2",
     "passport": "^0.7.0",
-    "passport-google-oauth20": "^2.0.0",
     "passport-jwt": "^4.0.1",
-    "passport-local": "^1.0.0",
     "passport-local-mongoose": "^8.0.0"
   },
-  "name": "test",
+  "name": "ecommerce-rework-server",
   "version": "1.0.0",
   "main": "index.js",
   "type": "module",
@@ -33,5 +27,8 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "description": ""
+  "description": "",
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
 }

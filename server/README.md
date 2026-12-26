@@ -1,0 +1,25 @@
+# Server
+
+Express and MongoDB API.
+
+## Run
+
+1. Copy `.env.example` to `.env` and fill it in.
+2. `npm install`
+3. `npm run dev`
+4. `npm test`
+
+## Choices
+
+- **Tokens:** logging out raises `tokenVersion`, which rejects every older token.
+- **Stock:** each item is checked and reduced in one database operation, so the last unit cannot be sold twice.
+- **Prices:** order totals are calculated on the server.
+- **Ownership:** customers reach only their own addresses, sellers only their own products and orders.
+- **Limits:** rate limits per IP, a 100 KB request body, 2 MB images and 50 products per page.
+
+## Not covered
+
+- Stock is restored by code if an order fails to save. A crash at that moment needs a database transaction.
+- Rate limit counts are kept in memory, so they reset on restart and are not shared between servers.
+- Payments are not connected to a payment provider.
+- Large DDoS attacks have to be stopped before they reach the app, by the host or a service such as Cloudflare.

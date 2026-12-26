@@ -1,18 +1,19 @@
-import { sendError } from '../utils/errors.js';
+import { sendError, fail } from '../utils/errors.js';
 import Customer from '../models/customer.js';
 import jwt from 'jsonwebtoken';
 import Product from '../models/product.js';
 import Order from '../models/order.js'
-import { customerSchema, addressSchema, customerEditSchema, orderSchema } from '../joiSchemas.js';
+import { addressSchema, customerEditSchema } from '../joiSchemas.js';
 import Address from '../models/address.js';
+import { reserveStock, releaseStock } from '../services/stock.js';
+import { orderPrice } from '../utils/pricing.js';
+import { pagination, escapeRegex } from '../utils/query.js';
+
+const ownsAddress = (customer, addressId) => customer.address.some((id) => id.toString() === String(addressId));
 
 
 export const register = async (req, res) => {
     try {
-        const { error } = customerSchema.validate(req.body);
-        if (error) {
-            return res.status(400).json({ error: error.details[0].message });
-        }
         const { name, username, email, password, phone, gender } = req.body;
 
         // Check if the username already exists
@@ -34,7 +35,7 @@ export const register = async (req, res) => {
         }
 
         // Use passport-local-mongoose to register the user
-        const user = await Customer.register(new Customer({ name, username, email, phone, gender }), password);
+        await Customer.register(new Customer({ name, username, email, phone, gender }), password);
 
         res.status(201).json({ message: 'User registered successfully' });
     } catch (error) {
@@ -68,17 +69,14 @@ export const login = async (req, res, next, secret) => {
     }
 }
 
-export const home = async (req, res, next) => {
-
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
-    const skip = (page - 1) * limit;
-
+export const home = async (req, res) => {
+    const { limit, skip } = pagination(req.query);
     try {
-        const products = await Product.find({ isAvailable: true }).skip(skip).limit(limit).populate("seller");
+        // Only the business name of the seller is public.
+        const products = await Product.find({ isAvailable: true }).skip(skip).limit(limit).populate('seller', 'businessName');
         res.json(products);
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        fail(res, error);
     }
 }
 
@@ -91,7 +89,7 @@ export const viewProduct = async (req, res, next) => {
         }
         res.json({ product });
     } catch (error) {
-        res.status(500).json({ error: "Something went wrong" });
+        fail(res, error);
     }
 }
 export const showAllCategories = async (req, res) => {
@@ -103,21 +101,19 @@ export const showAllCategories = async (req, res) => {
         const availableCategories = categories.map(category => category._id);
         res.json(availableCategories);
     } catch (error) {
-        res.status(500).json({ error: "Something went wrong" });
+        fail(res, error);
     }
 }
 
 
 export const categorizeProducts = async (req, res) => {
     try {
-        const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 10;
-        const skip = (page - 1) * limit;
-        const { category } = req.query;
-        const filteredProducts = await Product.find({ category, isAvailable: true }).skip(skip).limit(limit);
-        res.json(filteredProducts);
+        const { limit, skip } = pagination(req.query);
+        const category = String(req.query.category || '');
+        const products = await Product.find({ category, isAvailable: true }).skip(skip).limit(limit);
+        res.json(products);
     } catch (error) {
-        res.status(500).json({ error: "Something went wrong" });
+        fail(res, error);
     }
 }
 
@@ -128,7 +124,7 @@ export const addToCart = async (req, res, next) => {
         if (!product) {
             return res.status(404).json({ error: 'Product not found' });
         }
-        if (product.quantity < 1) {
+        if (!product.isAvailable || product.quantity < 1) {
             return res.status(400).json({ error: 'Not enough product in stock' });
         }
         const customerId = req.user._id;
@@ -158,38 +154,26 @@ export const addToCart = async (req, res, next) => {
         await customer.save();
         res.json({ "message": "Added to Cart!" });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        fail(res, error);
     }
 }
 
 
 export const searchProduct = async (req, res) => {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
-    const skip = (page - 1) * limit;
-    if (!req.query.q) {
-        const products = await Product.find().skip(skip).limit(limit).lean();
-        return res.json(products)
-    }
+    const { limit, skip } = pagination(req.query);
+    const none = () => sendError(res, 404, 'No products found matching your search criteria');
     try {
-        let query = req.query.q;
-        if (query.length <= 2) {
-            return res.status(404).json({ message: 'No products found matching your search criteria' });
-        }
-        query = query.replace(/\s/g, ''); // Remove spaces from the query
-        const regex = new RegExp(query.split("").join("\\s*"), 'i');
-        const matchedProducts = await Product.find({ productName: { $regex: regex }, isAvailable: true }).skip(skip).limit(limit).lean();
-        if (matchedProducts.length === 0) {
-            return res.status(404).json({ message: 'No products found matching your search criteria' });
-        }
-        res.json(matchedProducts);
+        const query = String(req.query.q || '').replace(/\s/g, '').slice(0, 50);
+        if (query && query.length <= 2) return none();
+        const filter = { isAvailable: true };
+        if (query) filter.productName = { $regex: query.split('').map(escapeRegex).join('\\s*'), $options: 'i' };
+        const products = await Product.find(filter).skip(skip).limit(limit).lean();
+        if (query && !products.length) return none();
+        res.json(products);
     } catch (error) {
-        console.error(error); // Log the error
-        res.status(500).json({ error: 'An error occurred while searching for the product.' });
+        fail(res, error);
     }
 }
-
-
 
 export const updateCart = async (req, res, next) => {
     try {
@@ -234,155 +218,86 @@ export const updateCart = async (req, res, next) => {
         await customer.save();
         res.json({ "message": "Cart updated!" });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        fail(res, error);
     }
 };
 
 
 
-export const showCart = async (req, res, next) => {
+export const showCart = async (req, res) => {
     try {
-        const customerId = req.user._id;
-        let grandTotal = 0
-        const customer = await Customer.findById(customerId).populate("cart.product");
-        const userDetails = { name: customer.name, email: customer.email, phone: customer.phone }
+        const customer = await Customer.findById(req.user._id).populate('cart.product');
+        const userDetails = { name: customer.name, email: customer.email, phone: customer.phone };
         const products = customer.cart;
-        for (let product of products) {
-            grandTotal += product.price
-        }
-        customer.cart.length ? res.json({ products, grandTotal, userDetails }) : res.json("Your cart is empty");
+        // Use today's prices, the same ones the order will charge.
+        for (const item of products) item.price = item.product.price * item.quantity;
+        const grandTotal = products.reduce((sum, item) => sum + item.price, 0);
+        products.length ? res.json({ products, grandTotal, userDetails }) : res.json('Your cart is empty');
     } catch (error) {
-        res.status(500).json({ error: error.message });
-    }
-}
-export const checkout = async (req, res, next) => {
-    try {
-        const customerId = req.user._id;
-        const customer = await Customer.findById(customerId).populate(["cart.product", "address"]);
-        if (customer.address.length > 0) {
-            const userDetails = { name: customer.name, email: customer.email, phone: customer.phone, address: customer.address }
-            if (req.body.productId) {
-                const { productId } = req.body
-                const product = await Product.findById(productId)
-                const grandTotal = product.price;
-                return res.json({ product, grandTotal, userDetails })
-            } else {
-                for (let cartProduct of customer.cart) {
-                    const product = await Product.findById(cartProduct.product._id);
-                    const quantity = cartProduct.quantity;
-                    if (product.quantity < quantity) {
-                        return res.status(400).json({ error: `Uh-oh! Only ${product.quantity} units of ${product.productName} are left in stock.` })
-                    }
-                }
-                let grandTotal = 0
-                const products = customer.cart;
-
-                for (let product of products) {
-                    grandTotal += product.price
-                }
-                customer.cart.length ? res.json({ grandTotal, userDetails }) : res.json("Your cart is empty");
-            }
-        } else {
-            return res.status(400).json({ error: "Add your Address" })
-        }
-    } catch (error) {
-        res.status(500).json({ error: error.message });
+        fail(res, error);
     }
 }
 
-
-export const orderProduct = async (req, res, next) => {
+export const checkout = async (req, res) => {
     try {
-        const customerId = req.user._id;
-        const customer = await Customer.findById(customerId);
-        if (!customer) {
-            return res.status(404).json({ error: 'Customer not found' });
+        const customer = await Customer.findById(req.user._id).populate(['cart.product', 'address']);
+        if (!customer.address.length) return sendError(res, 400, 'Add your Address');
+        const userDetails = { name: customer.name, email: customer.email, phone: customer.phone, address: customer.address };
+        const { productId } = req.body;
+        if (productId) {
+            const product = await Product.findById(String(productId));
+            if (!product) return sendError(res, 404, 'Product not found');
+            return res.json({ product, grandTotal: product.price, userDetails });
         }
-        if (customer.address.length) {
-            let orderProducts = [];
-            let grandTotal = 0;
-            if (req.body.productId) {
-                // Buy Now
-                const product = await Product.findById(req.body.productId);
-                if (!product) {
-                    return res.status(404).json({ error: 'Product not found' });
-                }
-                if (product.quantity === 0) {
-                    return res.json("Out of Stock")
-                }
-                const quantity = 1; // Set the quantity to 1 for Buy Now
-                const total = product.price * quantity; // Multiply the product price by the quantity
-                orderProducts.push({ product, quantity, total });
-                grandTotal += total;
-
-                // Decrease the quantity of the product
-                product.quantity -= quantity;
-                await product.save();
-            } else {
-                // Buy All Products in Cart
-                if (customer.cart.length) {
-
-                    await customer.populate('cart.product');
-
-                    for (let cartProduct of customer.cart) {
-                        const product = await Product.findById(cartProduct.product._id);
-                        const quantity = cartProduct.quantity;
-                        if (product.quantity < quantity) {
-                            return res.status(400).json(`Uh-oh! Only ${product.quantity} units of ${product.productName} are left in stock.`)
-                        }
-                    }
-                    for (let cartProduct of customer.cart) {
-                        const product = await Product.findById(cartProduct.product._id);
-                        const quantity = cartProduct.quantity; // Get the quantity from the cart
-                        const total = product.price * quantity; // Multiply the product price by the quantity
-                        orderProducts.push({ product, quantity, total });
-                        grandTotal += total;
-
-                        // Decrease the quantity of the product
-                        product.quantity -= quantity;
-                        await product.save();
-                    }
-
-                } else {
-                    return res.status(404).json({ error: 'Your cart is empty' });
-                }
+        if (!customer.cart.length) return res.json('Your cart is empty');
+        for (const { product, quantity } of customer.cart) {
+            if (product.quantity < quantity) {
+                return sendError(res, 400, `Uh-oh! Only ${product.quantity} units of ${product.productName} are left in stock.`);
             }
-            const { error } = orderSchema.validate(req.body);
-            if (error) {
-                return res.status(400).json({ error: error.details[0].message });
-            }
-            const { payedPrice, paymentMethod, address } = req.body;
-            const order = new Order({
-                customer,
-                products: orderProducts,
-                payment: { totalPrice: grandTotal, payedPrice, paymentMethod },
-                shippingAddress: {
-                    addressType: address.addressType,
-                    buildingName: address.buildingName,
-                    street: address.street,
-                    district: address.district,
-                    landmark: address.landmark,
-                    state: address.state,
-                    pincode: address.pincode,
-                    phone: address.phone
-                }
-            });
-            await order.save();
-            // Add the order to the customer's order history
-            customer.orderHistory.push(order);
-            await customer.save();
-            // If it's a "Buy All Products in Cart" action, clear the cart
-            if (!req.body.productId) {
-                customer.cart = [];
-                await customer.save();
-            }
-            res.json({ message: 'Order placed successfully!' });
-        } else {
-            res.status(400).json({ error: "Add your Address" })
         }
+        const grandTotal = customer.cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+        res.json({ grandTotal, userDetails });
     } catch (error) {
-        console.error(error); // Log the error
-        res.status(500).json({ error: 'An error occurred while placing the order.' });
+        fail(res, error);
+    }
+}
+
+export const orderProduct = async (req, res) => {
+    let reserved;
+    try {
+        const { productId, paymentMethod } = req.body;
+        const customer = await Customer.findById(req.user._id);
+
+        // Use the saved address, and only if it belongs to this customer.
+        if (!ownsAddress(customer, req.body.address._id)) return sendError(res, 400, 'Choose one of your saved addresses');
+        const address = await Address.findById(req.body.address._id).lean();
+        if (!address) return sendError(res, 400, 'Choose one of your saved addresses');
+
+        const items = productId
+            ? [{ productId, quantity: 1 }]
+            : customer.cart.map((item) => ({ productId: item.product, quantity: item.quantity }));
+        if (!items.length) return sendError(res, 404, 'Your cart is empty');
+
+        reserved = await reserveStock(items);
+        if (!reserved) return sendError(res, 400, 'Some items are out of stock. Check your cart.');
+
+        const totalPrice = reserved.reduce((sum, item) => sum + item.total, 0);
+        const { _id, ...shippingAddress } = address;
+        const order = await Order.create({
+            customer: customer._id,
+            products: reserved,
+            payment: { totalPrice, payedPrice: orderPrice(totalPrice, paymentMethod), paymentMethod },
+            shippingAddress,
+        });
+        reserved = null; // the order exists now, so the stock stays taken
+
+        customer.orderHistory.push(order);
+        if (!productId) customer.cart = [];
+        await customer.save();
+        res.json({ message: 'Order placed successfully!' });
+    } catch (error) {
+        if (reserved) await releaseStock(reserved);
+        fail(res, error);
     }
 }
 
@@ -413,8 +328,7 @@ export const orderHistory = async (req, res) => {
 
         res.status(200).json({ otherDetails, allOrderedProducts });
     } catch (error) {
-        console.log(error)
-        res.status(500).json({ error: 'An error occurred while retrieving the order history' });
+        fail(res, error);
     }
 }
 
@@ -427,7 +341,7 @@ export const profile = async (req, res) => {
         }
         res.json(customer);
     } catch (error) {
-        res.status(500).json({ error: 'An error occurred while retrieving the profile.' });
+        fail(res, error);
     }
 }
 
@@ -457,7 +371,7 @@ export const editProfile = async (req, res) => {
         res.status(200).json({ message: "User Details edited successfully" });
     } catch (error) {
         // Handle any errors
-        res.status(500).json({ error: 'An error occurred while updating the profile.' });
+        fail(res, error);
     }
 
 }
@@ -488,20 +402,20 @@ export const addAddress = async (req, res) => {
     }
     catch (error) {
         // Handle any errors
-        console.log(error)
-        res.status(500).json({ error: 'An error occurred while adding the address.' });
+        fail(res, error);
     }
 
 }
 export const viewAddress = async (req, res) => {
     try {
-        const { addressId } = req.params;
-        const address = await Address.findById(addressId)
-        res.json(address)
+        const customer = await Customer.findById(req.user._id);
+        if (!ownsAddress(customer, req.params.addressId)) return sendError(res, 404, 'Address not found');
+        res.json(await Address.findById(req.params.addressId));
     } catch (error) {
-        res.status(500).json({ error: 'An error occurred while retrieving the address.' });
+        fail(res, error);
     }
 }
+
 export const editAddress = async (req, res) => {
     try {
         const { addressId } = req.params;
@@ -515,7 +429,7 @@ export const editAddress = async (req, res) => {
         const customer = await Customer.findById(req.user.id);
 
         // Check if the addressId is in the customer's address array
-        if (!customer.address.includes(addressId)) {
+        if (!ownsAddress(customer, addressId)) {
             return res.status(403).json({ error: 'You do not have permission to edit this address.' });
         }
 
@@ -524,7 +438,7 @@ export const editAddress = async (req, res) => {
     }
     catch (error) {
         // Handle any errors
-        res.status(500).json({ error: 'An error occurred while updating the address.' });
+        fail(res, error);
     }
 }
 
@@ -534,6 +448,7 @@ export const deleteAddress = async (req, res) => {
         // Find the customer and remove the address reference
         const customerId = req.user._id;
         const customer = await Customer.findById(customerId);
+        if (!ownsAddress(customer, addressId)) return sendError(res, 404, 'Address not found');
         if (customer.address.length > 1) {
             await Address.findByIdAndDelete(addressId);
             customer.address = customer.address.filter(id => id.toString() !== addressId);
@@ -545,7 +460,7 @@ export const deleteAddress = async (req, res) => {
     }
     catch (error) {
         // Handle any errors
-        res.status(500).json({ error: 'An error occurred while removing the address.' });
+        fail(res, error);
     }
 }
 

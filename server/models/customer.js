@@ -58,6 +58,16 @@ const customerSchema = new mongoose.Schema({
 
 });
 
+// Password data never leaves the server, including when this document is populated into another.
+customerSchema.set('toJSON', {
+    transform: (doc, ret) => {
+        delete ret.hash;
+        delete ret.salt;
+        delete ret.tokenVersion;
+        return ret;
+    },
+});
+
 // Plugin passport-local-mongoose into the Customer schema
 customerSchema.plugin(passportLocalMongoose, { usernameField: 'email' });
 

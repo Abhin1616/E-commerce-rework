@@ -127,10 +127,11 @@ const addressSchema = Joi.object({
         return value;
     }, 'Pincode validation').required()
 });
+const objectId = Joi.string().hex().length(24);
 const orderSchema = Joi.object({
-    payedPrice: Joi.number().required(),
     paymentMethod: Joi.string().valid('upi', 'cod', 'card').required(),
-    address: Joi.object().required()
+    address: Joi.object({ _id: objectId.required() }).unknown(true).required(),
+    productId: objectId
 }).unknown(true);
 
 

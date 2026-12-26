@@ -1,16 +1,17 @@
-import { sendError } from '../utils/errors.js';
+import { sendError, fail } from '../utils/errors.js';
 import Seller from '../models/seller.js';
 import jwt from 'jsonwebtoken';
-import { sellerSchema, productSchema, sellerEditSchema } from '../joiSchemas.js';
+import { productSchema, sellerEditSchema } from '../joiSchemas.js';
 import Product from '../models/product.js';
 import Order from '../models/order.js';
 
+// A filter for orders that include at least one of this seller's products.
+const containsProductsOf = async (sellerId) => ({
+    'products.product': { $in: await Product.find({ seller: sellerId }).distinct('_id') },
+});
+
 export const register = async (req, res) => {
     try {
-        const { error } = sellerSchema.validate(req.body);
-        if (error) {
-            return res.status(400).json({ error: error.details[0].message });
-        }
         const { name, username, email, password, phone, businessName, gender } = req.body;
 
         // Use passport-local-mongoose to register the user
@@ -32,7 +33,7 @@ export const register = async (req, res) => {
         if (existingBusiness) {
             return sendError(res, 400, 'The business name you have chosen is already in use. Please select a different name.');
         }
-        const user = await Seller.register(new Seller({ name, username, email, phone, businessName, gender, address }), password);
+        await Seller.register(new Seller({ name, username, email, phone, businessName, gender, address }), password);
 
         res.status(201).json({ message: 'Seller registered successfully' });
     } catch (error) {
@@ -98,20 +99,19 @@ export const addProduct = async (req, res, next) => {
         await product.save();
         res.status(200).json("Product added successfully!");
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        fail(res, error);
     }
 };
 
 
 export const viewAddedProducts = async (req, res) => {
     try {
-        const seller = await Seller.findById(req.user._id);
-        const products = await Product.find({ seller })
+        const products = await Product.find({ seller: req.user._id })
         res.status(200).json(products);
 
 
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        fail(res, error);
 
     }
 }
@@ -122,7 +122,7 @@ export const viewProfile = async (req, res) => {
         res.status(200).json(seller)
 
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        fail(res, error);
 
     }
 }
@@ -149,8 +149,7 @@ export const editProfile = async (req, res) => {
 
 
     } catch (error) {
-        console.log(error)
-        res.status(500).json({ error: "An error occured while updating the profile" });
+        fail(res, error);
 
     }
 }
@@ -167,7 +166,7 @@ export const viewProduct = async (req, res) => {
         res.status(200).json(product)
 
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        fail(res, error);
 
     }
 }
@@ -188,10 +187,9 @@ export const editProduct = async (req, res) => {
         const update = req.body;
 
         // Update the product's data
-        for (let key in update) {
-            if (key !== 'images' && key != "isAvailable") {
-                product[key] = update[key];
-            }
+        // Only these fields can change. Anything else in the request, such as the seller, is ignored.
+        for (const key of ['productName', 'description', 'price', 'quantity', 'category']) {
+            if (update[key] !== undefined) product[key] = update[key];
         }
         if (req.files.length) {
             const images = req.files.map(file => ({ url: file.path, filename: file.filename }));
@@ -202,7 +200,7 @@ export const editProduct = async (req, res) => {
         await product.save();
         res.json({ message: 'Product updated successfully', product });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        fail(res, error);
     }
 }
 
@@ -222,13 +220,15 @@ export const toggleIsAvailable = async (req, res) => {
         await product.save()
         res.json({ product, message: available ? 'Product set to unavailable' : "Product is available now" });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        fail(res, error);
     }
 }
 
 export const viewOrders = async (req, res) => {
     try {
-        const allOrders = await Order.find().sort({ createdAt: -1 }).populate(['products.product', 'customer']);
+        const allOrders = await Order.find(await containsProductsOf(req.user._id))
+            .sort({ createdAt: -1 })
+            .populate(['products.product', { path: 'customer', select: 'name email phone' }]);
         const sellerOrders = allOrders.map(order => {
             // Filter the products in the order to only include those sold by the current user
             const sellerProducts = order.products.filter(product =>
@@ -241,27 +241,27 @@ export const viewOrders = async (req, res) => {
 
         res.status(200).json({ sellerOrders });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        fail(res, error);
     }
 }
 
 export const viewSingleOrder = async (req, res) => {
     try {
-        const order = await Order.findById(req.params.orderId).populate(['products.product', 'customer']);
-        const sellerProducts = order.products.filter(product =>
-            product.product.seller.toString() === req.user._id.toString()
-        );
-        order.products = sellerProducts
-        res.status(200).json(order);
+        // Finds the order only if it includes something this seller sells.
+        const filter = { _id: req.params.orderId, ...(await containsProductsOf(req.user._id)) };
+        const order = await Order.findOne(filter).populate(['products.product', { path: 'customer', select: 'name email phone' }]);
+        if (!order) return sendError(res, 404, 'Order not found');
+        order.products = order.products.filter((item) => item.product.seller.toString() === req.user._id.toString());
+        res.json(order);
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        fail(res, error);
     }
 }
 
 export const viewSalesStatistics = async (req, res) => {
     try {
         // Fetch all orders and populate the product details
-        const allOrders = await Order.find().populate('products.product');
+        const allOrders = await Order.find(await containsProductsOf(req.user._id)).populate('products.product');
         let totalSales = 0;
         let totalProductsSold = 0;
         let salesPerMonth = {};
@@ -311,7 +311,7 @@ export const viewSalesStatistics = async (req, res) => {
         // Send the response
         res.status(200).json({ totalSales, totalProductsSold, salesPerMonth, salesPerYear, productsPerMonth, productsPerYear }); // New parameter
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        fail(res, error);
     }
 }
 
