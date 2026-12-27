@@ -31,7 +31,7 @@ export default function CartDrawer() {
                                 <div className="border-t border-line bg-cream p-5">
                                     <OfferProgress subtotal={cart.subtotal} />
                                     <div className="mt-4 flex justify-between font-semibold"><span>Subtotal</span><span>{money(cart.subtotal)}</span></div>
-                                    <p className="mt-1 text-sm text-muted">Delivery and discount are added at checkout.</p>
+                                    <p className="mt-1 text-sm text-muted">Delivery charges are added at checkout.</p>
                                     <Link to="/shoppingApp/checkout" onClick={close} className="btn-primary mt-4 w-full">Checkout</Link>
                                     <Link to="/shoppingApp/cart" onClick={close} className="btn-line mt-2 w-full">View cart</Link>
                                 </div>

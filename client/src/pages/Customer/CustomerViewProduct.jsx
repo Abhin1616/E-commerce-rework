@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowsPointingOutIcon } from '@heroicons/react/24/outline';
 import { api, session } from '../../lib/api';
 import { useShop } from '../../context/ShopContext';
 import { errorMessage } from '../../lib/errorMessage';
@@ -7,21 +8,7 @@ import { money } from '../../lib/shop';
 import Accordion from '../../components/Accordion';
 import EmptyState from '../../components/EmptyState';
 import ProductRow from '../../components/ProductRow';
-
-// The photo gets bigger under the mouse, following the pointer.
-function ZoomPhoto({ src, alt }) {
-    const [origin, setOrigin] = useState(null);
-    const move = (event) => {
-        if (event.pointerType !== 'mouse') return;
-        const box = event.currentTarget.getBoundingClientRect();
-        setOrigin(`${((event.clientX - box.left) / box.width) * 100}% ${((event.clientY - box.top) / box.height) * 100}%`);
-    };
-    return (
-        <div onPointerMove={move} onPointerLeave={() => setOrigin(null)} className="aspect-square flex-1 cursor-zoom-in overflow-hidden rounded-[2rem] bg-tile">
-            <img data-main-photo key={src} src={src} alt={alt} style={origin ? { transformOrigin: origin, transform: 'scale(2)' } : undefined} className="page-in h-full w-full object-contain p-8 transition-transform duration-200" />
-        </div>
-    );
-}
+import PhotoViewer from '../../components/PhotoViewer';
 
 export default function CustomerViewProduct() {
     const { productId } = useParams();
@@ -30,6 +17,8 @@ export default function CustomerViewProduct() {
     const [product, setProduct] = useState(null);
     const [error, setError] = useState('');
     const [photo, setPhoto] = useState(0);
+    const [viewing, setViewing] = useState(false);
+    const [broken, setBroken] = useState([]);
     const [busy, setBusy] = useState(false);
     const [passed, setPassed] = useState(false);
     const buttons = useRef(null);
@@ -38,7 +27,8 @@ export default function CustomerViewProduct() {
         setProduct(null);
         setError('');
         setPhoto(0);
-        window.scrollTo({ top: 0 });
+        setViewing(false);
+        setBroken([]);
         api.get(`/home/products/${productId}`)
             .then((res) => setProduct(res.data.product))
             .catch((err) => setError(err.response?.data?.error || errorMessage(err)));
@@ -63,6 +53,10 @@ export default function CustomerViewProduct() {
 
     const available = product.isAvailable && product.quantity > 0;
     const shop = userType !== 'seller';
+    // A photo that fails to load is left out, so there is no empty box.
+    const photos = (product.image || []).filter((image) => !broken.includes(image.url));
+    const shown = photos[photo] || photos[0];
+    const drop = (url) => { setBroken((old) => [...old, url]); setPhoto(0); };
     const add = async () => { setBusy(true); await addToCart(product._id, document.querySelector('[data-main-photo]')); setBusy(false); };
     const buyNow = () => {
         if (session.type !== 'customer') return navigate('/shoppingApp/login', { state: { from: `/shoppingApp/products/${product._id}` } });
@@ -77,17 +71,22 @@ export default function CustomerViewProduct() {
                 </nav>
                 <div className="grid items-start gap-10 lg:grid-cols-[1.25fr_1fr] lg:gap-16">
                     <div className="flex flex-col-reverse gap-3 sm:flex-row lg:sticky lg:top-24">
-                        {product.image?.length > 1 && (
+                        {photos.length > 1 && (
                             <div className="flex gap-3 sm:flex-col">
-                                {product.image.map((image, i) => (
-                                    <button key={image.url} onClick={() => setPhoto(i)} aria-label={`Show photo ${i + 1}`} aria-pressed={i === photo}
-                                        className={`h-20 w-20 rounded-2xl bg-tile ring-2 transition ${i === photo ? 'ring-caramel' : 'ring-transparent hover:ring-espresso/20'}`}>
-                                        <img src={image.url} alt="" className="h-full w-full object-contain p-2" />
+                                {photos.map((image, i) => (
+                                    <button key={image.url} onClick={() => setPhoto(i)} aria-label={`Show photo ${i + 1}`} aria-pressed={image === shown}
+                                        className={`h-20 w-20 rounded-2xl bg-tile ring-2 transition ${image === shown ? 'ring-caramel' : 'ring-transparent hover:ring-espresso/20'}`}>
+                                        <img src={image.url} alt="" onError={() => drop(image.url)} className="h-full w-full object-contain p-2" />
                                     </button>
                                 ))}
                             </div>
                         )}
-                        <ZoomPhoto src={product.image?.[photo]?.url} alt={product.productName} />
+                        <button onClick={() => setViewing(true)} aria-label="View photos full screen"
+                            className="group relative aspect-square flex-1 cursor-zoom-in overflow-hidden rounded-[2rem] bg-tile lg:aspect-auto lg:h-[min(40rem,calc(100vh-12.5rem))]">
+                            {shown && <img data-main-photo key={shown.url} src={shown.url} alt={product.productName} onError={() => drop(shown.url)} className="absolute inset-0 h-full w-full object-contain p-8" />}
+                            <span aria-hidden="true" className="absolute bottom-4 right-4 rounded-full bg-white p-3 shadow-md transition group-hover:bg-espresso group-hover:text-cream"><ArrowsPointingOutIcon className="h-5 w-5" /></span>
+                        </button>
+                        <PhotoViewer photos={photos} index={Math.min(photo, Math.max(photos.length - 1, 0))} name={product.productName} open={viewing} onClose={() => setViewing(false)} onChange={setPhoto} />
                     </div>
                     <div>
                         <h1 className="h-page">{product.productName}</h1>
@@ -104,8 +103,8 @@ export default function CustomerViewProduct() {
                         )}
                         <div className="mt-8 border-t border-espresso/10">
                             <Accordion title="About this product" open><p className="whitespace-pre-line">{product.description}</p></Accordion>
-                            <Accordion title="Delivery and discounts">
-                                <p>Delivery is ₹40 per order.</p><p>You get ₹100 off for every ₹2,000 in your order.</p><p>Cash on delivery adds ₹10.</p>
+                            <Accordion title="Delivery">
+                                <p>Free on orders of ₹499 or more, ₹40 below that.</p><p>Cash on delivery adds ₹10.</p>
                             </Accordion>
                         </div>
                     </div>

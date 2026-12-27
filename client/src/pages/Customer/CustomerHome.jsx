@@ -78,6 +78,39 @@ function SpotlightBody({ product, flip }) {
     );
 }
 
+// Shortcuts into the shop. The ids match the price filters on the shop page.
+const BUDGETS = [
+    { id: '0-999', label: 'Under ₹1,000', max: 999 },
+    { id: '1000-4999', label: '₹1,000 to ₹4,999', min: 1000, max: 4999 },
+    { id: '5000-19999', label: '₹5,000 to ₹19,999', min: 5000, max: 19999 },
+    { id: '20000-', label: '₹20,000 and up', min: 20000 },
+];
+
+function Budgets() {
+    const [counts, setCounts] = useState({});
+
+    useEffect(() => {
+        BUDGETS.forEach(({ id, min, max }) => {
+            api.get('/products', { params: { min, max, limit: 1 } })
+                .then((res) => setCounts((old) => ({ ...old, [id]: res.data.total })))
+                .catch(() => {});
+        });
+    }, []);
+
+    return (
+        <ul className="grid grid-cols-2 gap-y-4 text-sm lg:grid-cols-4 lg:divide-x lg:divide-line">
+            {BUDGETS.map(({ id, label }) => (
+                <li key={id} className="px-2 lg:px-4">
+                    <Link to={`/shoppingApp/shop?price=${id}`} className="group block rounded-xl px-2 py-1 transition hover:bg-tile">
+                        <p className="font-display text-lg group-hover:text-caramel sm:text-xl">{label}</p>
+                        <p className="min-h-5 text-muted">{counts[id] === undefined ? '' : `${counts[id]} ${counts[id] === 1 ? 'product' : 'products'}`}</p>
+                    </Link>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
 export default function CustomerHome() {
     return (
         <>
@@ -85,11 +118,7 @@ export default function CustomerHome() {
             {/* The first row overlaps the lower edge of the opening screen. */}
             <div className="relative z-10 -mt-14">
                 <div className="wrap"><div className="rounded-3xl bg-white p-5 shadow-xl shadow-espresso/10 sm:p-6">
-                    <ul className="grid gap-4 text-sm sm:grid-cols-3 sm:divide-x sm:divide-line">
-                        {[['₹100 off every ₹2,000', 'Applied at checkout'], ['₹40 delivery', 'Charged once per order'], ['Cash on delivery', '₹10 extra']].map(([a, b]) => (
-                            <li key={a} className="sm:px-6"><p className="font-display text-xl">{a}</p><p className="text-muted">{b}</p></li>
-                        ))}
-                    </ul>
+                    <Budgets />
                 </div></div>
             </div>
             <CategoryMosaic />

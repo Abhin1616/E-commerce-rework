@@ -1,4 +1,3 @@
-import { useEffect } from "react"
 import { Navigate, Route, Routes, useLocation } from "react-router-dom"
 import CustomerRegister from "./pages/Customer/CustomerRegister"
 import CustomerLogin from "./pages/Customer/CustomerLogin"
@@ -30,7 +29,6 @@ import { useSmoothScroll } from "./lib/useSmoothScroll"
 function App() {
   useSmoothScroll();
   const { pathname } = useLocation();
-  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   return (
     <div className="flex min-h-screen flex-col">
       <Navbar />

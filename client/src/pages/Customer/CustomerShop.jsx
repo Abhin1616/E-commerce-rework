@@ -32,7 +32,6 @@ export default function CustomerShop() {
         // Ignore an older answer that arrives after a newer search.
         let current = true;
         setState((old) => ({ ...old, status: 'loading' }));
-        window.scrollTo({ top: 0 });
         api.get('/products', { params: { ...query, page: 1 } })
             .then((res) => current && setState({ status: 'ready', page: 1, key, ...res.data }))
             .catch((err) => current && setState({ status: 'error', products: [], total: 0, page: 1, message: errorMessage(err) }));

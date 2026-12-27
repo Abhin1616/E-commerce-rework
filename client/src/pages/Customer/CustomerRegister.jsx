@@ -22,7 +22,7 @@ export default function CustomerRegister() {
     };
 
     return (
-        <AuthLayout title="Create an account" points={['₹100 off every ₹2,000', 'Delivery is ₹40 per order.', 'Cash on delivery adds ₹10.']}>
+        <AuthLayout title="Create an account" points={['Free delivery from ₹499', '₹40 on smaller orders.', 'Cash on delivery adds ₹10.']}>
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
                 <div className="grid grid-cols-2 gap-3">
                     <Field label="First name" id="firstName" autoComplete="given-name" error={errors.firstName} registration={register('firstName', { required: 'Enter your first name' })} />

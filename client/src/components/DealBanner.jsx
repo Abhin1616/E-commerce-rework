@@ -7,7 +7,7 @@ import { money } from '../lib/shop';
 
 // Only offers the shop really applies go here.
 const SLIDES = [
-    { word: 'Watches', title: '₹100 off every ₹2,000', text: 'Taken off your order at checkout.', category: 'Accessories', cta: 'Shop accessories' },
+    { word: 'Watches', title: 'Free delivery from ₹499', text: '₹40 on smaller orders.', category: 'Accessories', cta: 'Shop accessories' },
     { word: 'Tech', title: 'Laptops and phones', text: 'Tablets and accessories for them too.', category: 'Electronics', cta: 'Shop electronics' },
     { word: 'Home', title: 'Furniture and decor', text: 'Beds, sofas, lamps and plants.', category: 'Home', cta: 'Shop home' },
 ];

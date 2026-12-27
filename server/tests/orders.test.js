@@ -18,8 +18,9 @@ function fakeStock(stock) {
 }
 
 test('price is worked out from the subtotal and payment method', () => {
-    assert.equal(orderPrice(1000, 'upi'), 1040);
-    assert.equal(orderPrice(4000, 'cod'), 3850);
+    assert.equal(orderPrice(498, 'upi'), 538);
+    assert.equal(orderPrice(499, 'upi'), 499);
+    assert.equal(orderPrice(4000, 'cod'), 4010);
 });
 
 test('page size is capped', () => {

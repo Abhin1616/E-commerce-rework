@@ -27,7 +27,7 @@ export default function CustomerLogin() {
     };
 
     return (
-        <AuthLayout title="Sign in" points={['₹100 off every ₹2,000', 'Delivery is ₹40 per order.', 'Cash on delivery adds ₹10.']}>
+        <AuthLayout title="Sign in" points={['Free delivery from ₹499', '₹40 on smaller orders.', 'Cash on delivery adds ₹10.']}>
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
                 <Field label="Email or username" id="identifier" autoComplete="username" error={errors.identifier} registration={register('identifier', { required: 'Enter your email or username' })} />
                 <Field label="Password" id="password" type="password" autoComplete="current-password" error={errors.password} registration={register('password', { required: 'Enter your password' })} />
