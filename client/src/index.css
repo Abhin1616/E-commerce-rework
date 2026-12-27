@@ -2,8 +2,37 @@
 @tailwind components;
 @tailwind utilities;
 
-input[type='number']::-webkit-inner-spin-button,
-input[type='number']::-webkit-outer-spin-button {
-    -webkit-appearance: none;
-    margin: 0;
+@layer base {
+    body { @apply bg-cream text-espresso font-sans antialiased; }
+    :focus-visible { @apply outline outline-2 outline-offset-2 outline-caramel; }
+    ::selection { @apply bg-sand text-espresso; }
 }
+
+@layer components {
+    .wrap { @apply mx-auto w-full max-w-[84rem] px-5 sm:px-8 lg:px-12; }
+    .h-page { @apply font-display text-4xl font-light tracking-tight sm:text-5xl; }
+    .h-section { @apply font-display text-2xl font-normal tracking-tight sm:text-3xl; }
+    .btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold transition duration-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40; }
+    .btn-primary { @apply btn bg-caramel text-white hover:bg-caramel-dark; }
+    .btn-dark { @apply btn bg-espresso text-cream hover:bg-espresso-soft; }
+    .btn-line { @apply btn ring-1 ring-inset ring-espresso/20 hover:ring-espresso; }
+    .field { @apply w-full rounded-xl border border-line bg-white px-4 py-3 text-sm transition placeholder:text-muted/70 focus:border-caramel focus:outline-none focus:ring-4 focus:ring-caramel/15; }
+    .panel { @apply rounded-3xl bg-white p-6 sm:p-8; }
+    .link { @apply font-semibold text-caramel underline-offset-4 hover:underline; }
+    .chip { @apply rounded-full px-4 py-2 text-sm ring-1 ring-inset ring-espresso/15 transition hover:ring-espresso; }
+    .chip-on { @apply rounded-full bg-espresso px-4 py-2 text-sm text-cream; }
+    .shimmer { @apply animate-pulse rounded-2xl bg-tile motion-reduce:animate-none; }
+}
+
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+@keyframes page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.page-in { animation: page-in 0.35s ease-out backwards; }
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+@keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }

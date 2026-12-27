@@ -1,74 +1,43 @@
-import React, { useEffect, useState } from 'react'
-import defaultMale from '../Profile Pics/maleDefault.png'
-import defaultFemale from '../Profile Pics/femaleDefault.png'
-import others from '../Profile Pics/default.jpg'
-import axios from 'axios'
-import { ChevronRightIcon } from "@heroicons/react/24/outline";
-import SellerEditProfile from './SellerEditProfile'
-import { useNavigate } from 'react-router-dom'
-const SellerProfile = () => {
-    const navigate = useNavigate()
-    const [refresh, setRefresh] = useState(true)
-    const [profile, setProfile] = useState()
-    useEffect(() => {
-        axios.get("http://localhost:3000/shoppingApp/seller/profile", {
-            headers: {
-                Authorization: `Bearer ${localStorage.getItem("token")}`
-            }
-        })
-            .then((res) => {
-                console.log(res)
-                setProfile(res.data)
-            })
-            .catch((err) => {
-                console.log(err)
-            })
-    }, [refresh])
+import { useForm } from 'react-hook-form';
+import { enqueueSnackbar } from 'notistack';
+import { useSeller } from '../../lib/useSeller';
+import { sellerApi } from '../../lib/api';
+import PageState from '../../components/PageState';
+import SellerFields from '../../components/SellerFields';
+
+function ProfileForm({ seller, onSaved, fail }) {
+    const { register, handleSubmit, formState: { errors, isSubmitting, isDirty } } = useForm({
+        values: {
+            name: seller.name, businessName: seller.businessName, phone: String(seller.phone), gender: seller.gender,
+            address: { ...seller.address, pincode: String(seller.address.pincode) },
+        },
+    });
+    const save = async (values) => {
+        const { street, district, state, pincode } = values.address;
+        try {
+            await sellerApi.patch('/profile', { ...values, address: { street, district, state, pincode } });
+            enqueueSnackbar('Profile saved', { variant: 'success' });
+            onSaved();
+        } catch (err) {
+            fail(err);
+        }
+    };
     return (
-        <div>
-            {profile && <div className="h-full pb-20 min-h-[90vh] bg-gray-100 pt-10">
-                <h1 className=" mb-10 text-center text-3xl font-semibold">Profile</h1>
-                <div className="mx-auto max-w-6xl justify-center px-6 md:flex md:space-x-6 xl:px-0">
-
-                    <div className="rounded-lg md:w-full">
-                        <div className='grid grid-cols-9 gap-4'>
-                            <div className='col-span-2'>
-                                <div className="rounded-lg bg-white p-3 shadow-md flex">
-                                    <div className='text-2xl font-bold mb-3'>
-                                        <img style={{ width: "50px", height: "50px", borderRadius: "50%" }} src={profile.gender === "male" && defaultMale || profile.gender === "female" && defaultFemale || profile.gender === "others" && others} alt="" />
-                                    </div>
-                                    <div className='ml-5'>
-                                        <small>
-                                            Hello,
-                                        </small>
-                                        <div className='font-semibold'>
-                                            {profile.businessName}
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className="rounded-lg shadow-md flex flex-col mt-10 bg-white py-6">
-                                    <div className='text-xl font-bold mb-3 text-gray-500 flex justify-between items-center cursor-pointer hover:text-blue-600 px-6' onClick={() => { navigate("/shoppingApp/seller/view-orders") }} >
-                                        <span>Orders</span>
-                                        <ChevronRightIcon className="h-6 w-6 text-gray-500 mt-1" />
-                                    </div>
-                                    <hr className="my-4" />
-                                    <div className='px-6 text-xl font-bold mb-5'>
-                                        Account Settings
-                                    </div>
-                                    <div className={`cursor-pointer px-6 font-semibold hover:text-blue-600 hover:bg-teal-50 py-2 text-blue-600 bg-teal-50`}>
-                                        Profile
-                                    </div>
-                                </div>
-
-                            </div>
-                            <SellerEditProfile seller={profile} setRefresh={setRefresh} />
-                        </div>
-
-                    </div>
-                </div>
-            </div>}
-        </div>
-    )
+        <form onSubmit={handleSubmit(save)} className="panel space-y-5" noValidate>
+            <p className="text-sm text-muted">{seller.email} · @{seller.username}</p>
+            <SellerFields register={register} errors={errors} />
+            <button type="submit" disabled={!isDirty || isSubmitting} className="btn-primary">Save changes</button>
+        </form>
+    );
 }
 
-export default SellerProfile
+export default function SellerProfile() {
+    const { data, error, load, fail } = useSeller('/profile');
+    if (!data) return <PageState error={error} />;
+    return (
+        <>
+            <h1 className="h-page mb-6">{data.businessName}</h1>
+            <ProfileForm seller={data} onSaved={load} fail={fail} />
+        </>
+    );
+}

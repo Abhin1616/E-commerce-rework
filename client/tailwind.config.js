@@ -1,32 +1,22 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: [
-    "./index.html",
-    "./src/**/*.{js,ts,jsx,tsx}",
-  ],
-
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
-      textShadow: {
-        'white': '0 0 5px rgba(255, 255, 255, 0.7)',
-        'black': '0 0 5px rgba(0, 0, 0, 0.7)',
-        // Add more colors as needed
+      colors: {
+        espresso: { DEFAULT: '#2A1A12', soft: '#46301F' },
+        cream: '#F6F1E8',
+        tile: '#EDE5D8',
+        line: '#E3D9C8',
+        muted: '#6F5E52',
+        caramel: { DEFAULT: '#9C5A25', dark: '#7E4719' },
+        sand: '#D9B36C',
+      },
+      fontFamily: {
+        sans: ['Figtree', 'system-ui', 'sans-serif'],
+        display: ['Fraunces', 'Georgia', 'serif'],
       },
     },
   },
-  plugins: [
-    function ({ addUtilities }) {
-      const newUtilities = {
-        '.text-shadow-white': {
-          textShadow: '0 0 5px rgba(255, 255, 255, 0.7)',
-        },
-        '.text-shadow-black': {
-          textShadow: '0 0 5px rgba(0, 0, 0, 0.7)',
-        }
-      }
-      addUtilities(newUtilities)
-    }
-  ],
-
+  plugins: [],
 }
-

@@ -69,12 +69,35 @@ export const login = async (req, res, next, secret) => {
     }
 }
 
-export const home = async (req, res) => {
+const SORTS = {
+    newest: { _id: -1 },
+    'price-asc': { price: 1, _id: 1 },
+    'price-desc': { price: -1, _id: 1 },
+};
+
+// One endpoint for browsing: search, category, sort and pages.
+export const listProducts = async (req, res) => {
     const { limit, skip } = pagination(req.query);
     try {
-        // Only the business name of the seller is public.
-        const products = await Product.find({ isAvailable: true }).skip(skip).limit(limit).populate('seller', 'businessName');
-        res.json(products);
+        const filter = { isAvailable: true };
+        const category = String(req.query.category || '');
+        const q = String(req.query.q || '').trim().slice(0, 50);
+        if (category) filter.category = category;
+        const price = {};
+        if (Number(req.query.min) > 0) price.$gte = Number(req.query.min);
+        if (Number(req.query.max) > 0) price.$lte = Number(req.query.max);
+        if (Object.keys(price).length) filter.price = price;
+        // Every word typed must appear in the name or the category.
+        if (q) filter.$and = q.split(/\s+/).map((word) => {
+            const pattern = new RegExp(escapeRegex(word), 'i');
+            return { $or: [{ productName: pattern }, { category: pattern }] };
+        });
+        const sort = Object.hasOwn(SORTS, req.query.sort) ? SORTS[req.query.sort] : SORTS.newest;
+        const [products, total] = await Promise.all([
+            Product.find(filter).sort(sort).skip(skip).limit(limit).lean(),
+            Product.countDocuments(filter),
+        ]);
+        res.json({ products, total });
     } catch (error) {
         fail(res, error);
     }
@@ -105,17 +128,6 @@ export const showAllCategories = async (req, res) => {
     }
 }
 
-
-export const categorizeProducts = async (req, res) => {
-    try {
-        const { limit, skip } = pagination(req.query);
-        const category = String(req.query.category || '');
-        const products = await Product.find({ category, isAvailable: true }).skip(skip).limit(limit);
-        res.json(products);
-    } catch (error) {
-        fail(res, error);
-    }
-}
 
 export const addToCart = async (req, res, next) => {
     try {
@@ -158,22 +170,6 @@ export const addToCart = async (req, res, next) => {
     }
 }
 
-
-export const searchProduct = async (req, res) => {
-    const { limit, skip } = pagination(req.query);
-    const none = () => sendError(res, 404, 'No products found matching your search criteria');
-    try {
-        const query = String(req.query.q || '').replace(/\s/g, '').slice(0, 50);
-        if (query && query.length <= 2) return none();
-        const filter = { isAvailable: true };
-        if (query) filter.productName = { $regex: query.split('').map(escapeRegex).join('\\s*'), $options: 'i' };
-        const products = await Product.find(filter).skip(skip).limit(limit).lean();
-        if (query && !products.length) return none();
-        res.json(products);
-    } catch (error) {
-        fail(res, error);
-    }
-}
 
 export const updateCart = async (req, res, next) => {
     try {
@@ -228,7 +224,8 @@ export const showCart = async (req, res) => {
     try {
         const customer = await Customer.findById(req.user._id).populate('cart.product');
         const userDetails = { name: customer.name, email: customer.email, phone: customer.phone };
-        const products = customer.cart;
+        // A product its seller has deleted drops out of the cart.
+        const products = customer.cart.filter((item) => item.product);
         // Use today's prices, the same ones the order will charge.
         for (const item of products) item.price = item.product.price * item.quantity;
         const grandTotal = products.reduce((sum, item) => sum + item.price, 0);
@@ -249,6 +246,7 @@ export const checkout = async (req, res) => {
             if (!product) return sendError(res, 404, 'Product not found');
             return res.json({ product, grandTotal: product.price, userDetails });
         }
+        customer.cart = customer.cart.filter((item) => item.product);
         if (!customer.cart.length) return res.json('Your cart is empty');
         for (const { product, quantity } of customer.cart) {
             if (product.quantity < quantity) {

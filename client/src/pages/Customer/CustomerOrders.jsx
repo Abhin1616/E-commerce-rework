@@ -1,110 +1,55 @@
-import axios, { all } from 'axios'
-import React, { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { api } from '../../lib/api';
+import { useShop } from '../../context/ShopContext';
+import { money } from '../../lib/shop';
+import EmptyState from '../../components/EmptyState';
 
-const CustomerOrders = () => {
-    const [allOrderedProducts, setAllOrderedProducts] = useState()
-    const [otherDetails, setOtherDetails] = useState()
+const PAID_BY = { upi: 'UPI', card: 'Card', cod: 'Cash on delivery' };
+
+export default function CustomerOrders() {
+    const { handleError } = useShop();
+    const [orders, setOrders] = useState(null);
+
     useEffect(() => {
-        axios.get("http://localhost:3000/shoppingApp/customer/home/products/order-history", {
-            headers: {
-                Authorization: `Bearer ${localStorage.getItem("token")}`
-            }
-        })
-            .then((res) => {
-                console.log(res)
-                setAllOrderedProducts(res.data.allOrderedProducts)
-                setOtherDetails(res.data.otherDetails)
+        api.get('/home/products/order-history')
+            .then(({ data }) => {
+                // The server answers with a plain message when there are no orders.
+                if (!data.otherDetails) return setOrders([]);
+                setOrders(data.otherDetails.map(([payment, address, date, id], i) => ({ payment, address, date, id, items: data.allOrderedProducts[i] })));
             })
-            .catch(err => {
-                console.log(err)
-            })
-    }, [])
+            .catch((err) => { setOrders([]); handleError(err); });
+    }, []);
+
+    if (!orders) return <p className="wrap py-20 text-center text-muted">Loading your orders…</p>;
+    if (!orders.length) return <EmptyState title="No orders yet" text="Your orders will be listed here." />;
+
     return (
-        <div>
-            {allOrderedProducts && otherDetails &&
-                <div className="h-full min-h-[90vh] bg-gray-100 pt-10 ">
-                    <h1 className=" mb-10 text-center text-3xl font-semibold">Orders</h1>
-                    <div className="mx-auto max-w-5xl justify-center px-6 md:flex md:space-x-6 xl:px-0">
-                        <div className="rounded-lg md:w-full">
-                            {allOrderedProducts.map((order, index) => (
-                                <div key={index} className="rounded-lg bg-white p-6 shadow-md flex flex-col mb-10">
-                                    <div>
-                                        {otherDetails[index] && (
-                                            <div className='mb-10 text-lg font-semibold'>
-                                                <small className=' text-gray-500'>ID: #{otherDetails[index][3]}</small>
-                                                <div className='mt-3 mb-10'>
-                                                    <span className='text-gray-600'> {otherDetails[index][2]}</span>
-                                                    <h2 className='text-xl font-bold mb-6'>Payment Details</h2>
-                                                    <table class="table-auto">
-                                                        <tbody>
-                                                            <tr>
-                                                                <td style={{ paddingRight: '10px' }}><span className='text-base'>Total Amount:</span></td>
-                                                                <td className='ml-3'>₹{otherDetails[index][0].totalPrice}</td>
-                                                            </tr>
-                                                            <tr>
-                                                                <td style={{ paddingRight: '10px' }}><span className='text-base'>Amount Payed:</span></td>
-                                                                <td className='ml-3 text-green-700'>₹{otherDetails[index][0].payedPrice}</td>
-                                                            </tr>
-                                                            <tr>
-                                                                <td style={{ paddingRight: '10px' }}><span className='text-base'>Amount Saved:</span> </td>
-                                                                <td className='ml-3 text-green-700'>₹{otherDetails[index][0].totalPrice - otherDetails[index][0].payedPrice}</td>
-                                                            </tr>
-                                                            <tr>
-                                                                <td style={{ paddingRight: '10px' }}><span className='text-base'>Payment Method:</span> </td>
-                                                                <td className='ml-3'>{otherDetails[index][0].paymentMethod}</td>
-                                                            </tr>
-                                                        </tbody>
-                                                    </table>
-                                                </div>
-                                                <div className='mb-4'>
-                                                    <h2 className='text-xl font-bold mb-6'>Shipping Address</h2>
-                                                    <div className='border border-black px-2 py-3'>
-                                                        <label className='text-lg '><small className='bg-gray-300 text-xs p-1 rounded-xl text-gray-600'>{otherDetails[index][1].addressType}</small><br /><span className='font-medium'>Phone: {otherDetails[index][1].phone}</span><br />{otherDetails[index][1].buildingName}, {otherDetails[index][1].street}, {otherDetails[index][1].district}, {otherDetails[index][1].state}, {otherDetails[index][1].pincode}<br />{otherDetails[index][1].landmark && otherDetails[index][1].landmark}</label>
-                                                    </div>
-
-                                                </div>
-
-                                            </div>
-                                        )}
-
-
-                                    </div>
-                                    <h2 className='text-xl font-bold mb-6'>Ordered Products</h2>
-                                    {order.map((products, productIndex) => (
-                                        <div key={productIndex} className='flex my-2 border border-gray-300 py-2 items-center justify-between'>
-                                            <div className='flex items-center'>
-                                                <Link to={`/shoppingApp/products/${products.product._id}`} className='w-[150px] flex justify-center'>
-                                                    <img style={{ height: "100px", width: "auto" }} src={products.product.image[0].url} alt="" />
-                                                </Link>
-                                                <div>
-                                                    <div>
-                                                        Product Name: <span className='text-base font-semibold'>
-                                                            {products.product.productName.length > 25 ? products.product.productName.substring(0, 25) + '...' : products.product.productName}
-                                                        </span>
-                                                    </div>
-                                                    <div>
-                                                        Price: <span className='text-base font-semibold'>{products.product.price}</span>
-                                                    </div>
-                                                    <div>
-                                                        Quantity: <span className='text-base font-semibold mb-2'>{products.quantity}</span>
-                                                    </div>
-                                                    <div>
-                                                        Total: <span className='text-lg font-bold'>{products.total}</span>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            ))}
+        <div className="wrap max-w-4xl pt-8">
+            <h1 className="h-page mb-6">Your orders</h1>
+            <ul className="space-y-5">
+                {orders.map((order) => (
+                    <li key={order.id} className="panel">
+                        <div className="flex flex-wrap justify-between gap-2 border-b border-line pb-3 text-sm">
+                            <p>{order.date}</p>
+                            <p className="font-semibold">{money(order.payment.payedPrice)} · {PAID_BY[order.payment.paymentMethod]}</p>
                         </div>
-                    </div>
-                </div>}
+                        <ul className="divide-y divide-line">
+                            {order.items.map((item, i) => (
+                                <li key={item.product?._id || i} className="flex items-center gap-4 py-3 text-sm">
+                                    <img src={item.product?.image?.[0]?.url} alt="" className="h-16 w-16 shrink-0 rounded-xl bg-tile object-contain p-1" />
+                                    <span className="flex-1">
+                                        {item.product ? <Link className="font-medium hover:underline" to={`/shoppingApp/products/${item.product._id}`}>{item.product.productName}</Link> : 'Product no longer listed'}
+                                        <span className="block text-muted">Quantity {item.quantity}</span>
+                                    </span>
+                                    <span>{money(item.total)}</span>
+                                </li>
+                            ))}
+                        </ul>
+                        <p className="border-t border-line pt-3 text-sm text-muted">Delivering to {order.address.buildingName}, {order.address.street}, {order.address.district}, {order.address.state} {order.address.pincode}</p>
+                    </li>
+                ))}
+            </ul>
         </div>
-    )
+    );
 }
-
-export default CustomerOrders
-
-

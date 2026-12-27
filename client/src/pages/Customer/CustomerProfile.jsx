@@ -1,81 +1,85 @@
-import React, { useEffect, useState } from 'react'
-import defaultMale from '../Profile Pics/maleDefault.png'
-import defaultFemale from '../Profile Pics/femaleDefault.png'
-import others from '../Profile Pics/default.jpg'
-import axios from 'axios'
-import { ChevronRightIcon } from "@heroicons/react/24/outline";
-import UserDetails from '../../components/UserDetails'
-import ManageAddresses from '../../components/ManageAddresses'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useForm } from 'react-hook-form';
+import { enqueueSnackbar } from 'notistack';
+import { api } from '../../lib/api';
+import { useShop } from '../../context/ShopContext';
+import { errorMessage } from '../../lib/errorMessage';
+import Field from '../../components/Field';
 
-const CustomerProfile = () => {
-    const navigate = useNavigate()
-    const location = useLocation()
-    const [refresh, setRefresh] = useState({ rfrsh: true, loc: null })
-    const [profile, setProfile] = useState()
-    const [selectedOpt, setSelectedOpt] = useState(refresh.loc || location.state?.selectedOpt || "Profile")
-    useEffect(() => {
-        axios.get("http://localhost:3000/shoppingApp/customer/profile", {
-            headers: {
-                Authorization: `Bearer ${localStorage.getItem("token")}`
-            }
-        })
-            .then((res) => {
-                console.log(res)
-                setProfile(res.data)
-            })
-            .catch((err) => {
-                console.log(err)
-            })
-    }, [refresh])
+function Details({ user, onSaved }) {
+    const { register, handleSubmit, formState: { errors, isSubmitting, isDirty } } = useForm({ values: { name: user.name, phone: String(user.phone), gender: user.gender } });
+
+    const save = async (values) => {
+        try {
+            await api.patch('/profile', values);
+            enqueueSnackbar('Details saved', { variant: 'success' });
+            onSaved();
+        } catch (err) {
+            enqueueSnackbar(errorMessage(err), { variant: 'error' });
+        }
+    };
+
     return (
-        <div>
-            {profile && <div className="h-full pb-20 min-h-[90vh] bg-gray-100 pt-10">
-                <h1 className=" mb-10 text-center text-3xl font-semibold">Profile</h1>
-                <div className="mx-auto max-w-6xl justify-center px-6 md:flex md:space-x-6 xl:px-0">
-
-                    <div className="rounded-lg md:w-full">
-                        <div className='grid grid-cols-9 gap-4'>
-                            <div className='col-span-2'>
-                                <div className="rounded-lg bg-white p-3 shadow-md flex">
-                                    <div className='text-2xl font-bold mb-3'>
-                                        <img style={{ width: "50px", height: "50px", borderRadius: "50%" }} src={profile.gender === "male" && defaultMale || profile.gender === "female" && defaultFemale || profile.gender === "others" && others} alt="" />
-                                    </div>
-                                    <div className='ml-5'>
-                                        <small>
-                                            Hello,
-                                        </small>
-                                        <div className='font-semibold'>
-                                            {profile.name}
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className="rounded-lg shadow-md flex flex-col mt-10 bg-white py-6">
-                                    <div className='text-xl font-bold mb-3 text-gray-500 flex justify-between items-center cursor-pointer hover:text-blue-600 px-6' onClick={() => { navigate("/shoppingApp/view-order-history") }} >
-                                        <span>Orders</span>
-                                        <ChevronRightIcon className="h-6 w-6 text-gray-500 mt-1" />
-                                    </div>
-                                    <hr className="my-4" />
-                                    <div className='px-6 text-xl font-bold mb-5'>
-                                        Account Settings
-                                    </div>
-                                    <div onClick={() => { setSelectedOpt("Profile") }} className={`cursor-pointer px-6 font-semibold hover:text-blue-600 hover:bg-teal-50 py-2 ${selectedOpt === "Profile" && "text-blue-600 bg-teal-50"}`}>
-                                        Profile Information
-                                    </div>
-                                    <div onClick={() => { setSelectedOpt("Address") }} className={`cursor-pointer px-6 font-semibold hover:text-blue-600 hover:bg-teal-50 py-2 ${selectedOpt === "Address" && "text-blue-600 bg-teal-50"}`}>
-                                        Manage Addresses
-                                    </div>
-                                </div>
-
-                            </div>
-                            {selectedOpt === "Profile" && <UserDetails setRefresh={setRefresh} customer={profile} /> || selectedOpt === "Address" && <ManageAddresses address={profile.address} setRefresh={setRefresh} />}
-                        </div>
-
-                    </div>
-                </div>
-            </div>}
-        </div>
-    )
+        <form onSubmit={handleSubmit(save)} className="panel space-y-4" noValidate>
+            <h2 className="h-section">Your details</h2>
+            <p className="text-sm text-muted">{user.email} · @{user.username}</p>
+            <Field label="Name" id="name" error={errors.name} registration={register('name', { required: 'Enter your name' })} />
+            <Field label="Phone" id="phone" inputMode="numeric" error={errors.phone} registration={register('phone', { required: 'Enter your phone number', pattern: { value: /^[1-9][0-9]{9}$/, message: 'Enter 10 digits' } })} />
+            <Field label="Gender" id="gender" registration={register('gender')}>
+                <option value="female">Female</option><option value="male">Male</option><option value="others">Others</option>
+            </Field>
+            <button type="submit" disabled={!isDirty || isSubmitting} className="btn-primary">Save details</button>
+        </form>
+    );
 }
 
-export default CustomerProfile
+export default function CustomerProfile() {
+    const { handleError } = useShop();
+    const [user, setUser] = useState(null);
+
+    const load = () => api.get('/profile').then((res) => setUser(res.data)).catch(handleError);
+    useEffect(() => { load(); }, []);
+
+    const remove = async (id) => {
+        if (!window.confirm('Remove this address?')) return;
+        try {
+            await api.delete(`/profile/address/${id}`);
+            enqueueSnackbar('Address removed', { variant: 'success' });
+            load();
+        } catch (err) {
+            enqueueSnackbar(errorMessage(err), { variant: 'error' });
+        }
+    };
+
+    if (!user) return <p className="wrap py-20 text-center text-muted">Loading your account…</p>;
+
+    return (
+        <div className="wrap max-w-5xl pt-8">
+            <h1 className="h-page mb-6">Your account</h1>
+            <div className="grid items-start gap-6 md:grid-cols-2">
+                <Details user={user} onSaved={load} />
+                <section className="panel">
+                    <div className="mb-4 flex items-center justify-between">
+                        <h2 className="h-section">Addresses</h2>
+                        <Link className="link text-sm" to="/shoppingApp/profile/add-address">Add new</Link>
+                    </div>
+                    {!user.address.length && <p className="text-sm text-muted">Add an address to check out.</p>}
+                    <ul className="divide-y divide-line">
+                        {user.address.map((a) => (
+                            <li key={a._id} className="py-3 text-sm">
+                                <p className="font-semibold capitalize">{a.addressType}</p>
+                                <p>{a.buildingName}, {a.street}, {a.district}, {a.state} {a.pincode}</p>
+                                <p className="text-muted">{a.phone}</p>
+                                <div className="mt-2 flex gap-4">
+                                    <Link className="link" to={`/shoppingApp/profile/edit-address/${a._id}`}>Edit</Link>
+                                    <button className="text-muted hover:underline" onClick={() => remove(a._id)}>Remove</button>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            </div>
+        </div>
+    );
+}

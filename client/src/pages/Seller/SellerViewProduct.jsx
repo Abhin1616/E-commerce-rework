@@ -1,105 +1,54 @@
-import axios from 'axios';
-import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import LoadingSpinner from '../../components/LoadingSpinner';
-import Carousel from '../../components/Carousel';
-import { enqueueSnackbar } from 'notistack'
-const SellerViewProduct = () => {
-    const navigate = useNavigate()
-    const [product, setProduct] = useState({})
-    const available = product.isAvailable;
-    const { productId } = useParams()
-    useEffect(() => {
-        axios.get(`http://localhost:3000/shoppingApp/seller/home/products/${productId}`, {
-            headers: {
-                Authorization: `Bearer ${localStorage.getItem("token")}`
-            }
-        })
-            .then((res) => {
-                setProduct(res.data)
-            })
-            .catch((err) => {
-                console.log(err)
-                enqueueSnackbar(err, {
-                    variant: 'error', autoHideDuration: 1500, anchorOrigin: {
-                        vertical: 'top',
-                        horizontal: 'center'
-                    }
-                })
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { enqueueSnackbar } from 'notistack';
+import { useSeller } from '../../lib/useSeller';
+import { sellerApi } from '../../lib/api';
+import { money } from '../../lib/shop';
+import PageState from '../../components/PageState';
+import Switch from '../../components/Switch';
 
-            })
-    }, [])
-    const toggleAvailability = () => {
-        const token = localStorage.getItem("token")
-        console.log(token)
-        axios.patch(`http://localhost:3000/shoppingApp/seller/home/products/${productId}/toggle-availability`, {}, {
-            headers: {
-                Authorization: `Bearer ${token}`
-            }
-        })
-            .then((res) => {
-                console.log(res)
-                setProduct(res.data.product)
-                enqueueSnackbar(res.data.message, {
-                    variant: 'success', autoHideDuration: 1500, anchorOrigin: {
-                        vertical: 'top',
-                        horizontal: 'center'
-                    }
-                })
+export default function SellerViewProduct() {
+    const { productId } = useParams();
+    const { data: product, error, fail, setData } = useSeller(`/home/products/${productId}`);
+    const [photo, setPhoto] = useState(0);
+    if (!product) return <PageState error={error} />;
 
-            })
-            .catch((err) => {
-                enqueueSnackbar(err, {
-                    variant: 'error', autoHideDuration: 1500, anchorOrigin: {
-                        vertical: 'top',
-                        horizontal: 'center'
-                    }
-                })
-                console.log(err);
+    const toggle = async () => {
+        try {
+            const res = await sellerApi.patch(`/home/products/${productId}/toggle-availability`);
+            setData(res.data.product);
+            enqueueSnackbar(res.data.message, { variant: 'success' });
+        } catch (err) {
+            fail(err);
+        }
+    };
 
-            })
-
-    }
-    const navigateEdit = () => {
-        navigate(`/shoppingApp/seller/edit-product/${productId}`)
-    }
     return (
-        <div>
-            {product ? <div>
-                <div className='grid grid-cols-2 gap-2'>
-                    <div>
-                        <Carousel images={product.image} />
-                    </div>
-                    <div className="product-view bg-slate-100 text-xl">
-
-                        <div className='mx-10'>
-                            <h1 className='text-3xl my-8'>Product Details</h1>
-                            <h2> <b>Product Name</b>: {product.productName}</h2 >
-                            <p><b>Price</b>: {product.price}</p>
-                            <p><b>Quantity</b>: {available ? <span className={product.quantity < 1 && "text-red-600"}>{product.quantity}</span> : <i style={{ textDecoration: "line-through" }}>{product.quantity}</i>}</p>
-                            <p><b>Category</b>: {product.category}</p>
-                            <p><b>Status</b>: {available ? "Available" : "Unavailable"}</p>
-                            <p><b>Description</b>: {product.description}</p>
-                            {product.quantity < 1 && <small className='text-red-600'>Out of stock</small>}
-                            <div className='flex justify-between'>
-                                <button onClick={() => (navigate("/shoppingApp/seller/products"))} className="text-base bg-stone-500 mt-8 px-3 py-2 text-white hover:bg-stone-600 rounded-xl w-[100px]">Back</button>
-                                <button onClick={toggleAvailability} className={available ? 'text-base bg-red-500 mt-8 px-3 py-2 text-white hover:bg-red-700 rounded-xl' : 'text-base bg-green-500 mt-8 px-3 py-2 text-white hover:bg-green-700 rounded-xl'} >{available ? "Discontinue Product" : "Continue Product"}</button>
-
-                                <button onClick={navigateEdit}
-                                    className={`text-base mt-8 px-3 py-2 rounded-xl ${available ? 'bg-blue-500 hover:bg-blue-700 text-white' : ' bg-blue-400 cursor-not-allowed text-white'}`}
-                                    disabled={!available}
-                                >
-                                    Edit Product
-                                </button>
-                            </div>
-                        </div>
-                    </div >
-                </div>
+        <>
+            <Link className="link text-sm" to="/shoppingApp/seller/products">Back to products</Link>
+            <div className="mt-4 grid items-start gap-6 md:grid-cols-2">
                 <div>
+                    <div className="aspect-square rounded-3xl bg-tile"><img src={product.image?.[photo]?.url} alt={product.productName} className="h-full w-full object-contain p-6" /></div>
+                    <div className="mt-3 flex flex-wrap gap-3">
+                        {product.image?.length > 1 && product.image.map((image, i) => (
+                            <button key={image.url} onClick={() => setPhoto(i)} aria-label={`Show photo ${i + 1}`} aria-pressed={i === photo} className={`h-20 w-20 rounded-2xl bg-tile ring-2 ${i === photo ? 'ring-caramel' : 'ring-transparent'}`}>
+                                <img src={image.url} alt="" className="h-full w-full object-contain p-1" />
+                            </button>
+                        ))}
+                    </div>
                 </div>
-            </div> : <LoadingSpinner />}
-        </div>
+                <div className="panel">
+                    <h1 className="h-section">{product.productName}</h1>
+                    <p className="mt-3 text-3xl font-semibold">{money(product.price)}</p>
+                    <dl className="mt-5 divide-y divide-line text-sm">
+                        <div className="flex justify-between py-3"><dt>Category</dt><dd>{product.category}</dd></div>
+                        <div className="flex justify-between py-3"><dt>In stock</dt><dd>{product.quantity}</dd></div>
+                        <div className="flex items-center justify-between py-3"><dt>Listed in the shop</dt><dd><Switch checked={product.isAvailable} onChange={toggle} label="Listed in the shop" /></dd></div>
+                    </dl>
+                    <p className="mt-3 whitespace-pre-line text-sm leading-7 text-muted">{product.description}</p>
+                    <Link to={`/shoppingApp/seller/edit-product/${product._id}`} className="btn-primary mt-6 w-full">Edit product</Link>
+                </div>
+            </div>
+        </>
     );
-};
-
-export default SellerViewProduct;
+}

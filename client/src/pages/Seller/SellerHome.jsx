@@ -1,106 +1,48 @@
-import React, { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import axios from 'axios'
-import SalesPerYear from '../../components/SalesPerYear'
-import ProductsSoldPerYear from '../../components/ProductsSoldPerYear'
-import LoadingSpinner from '../../components/LoadingSpinner'
-import SalesPerMonth from '../../components/SalesPerMonth'
-import ProductsSoldPerMonth from '../../components/ProductsSoldPerMonth'
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useSeller } from '../../lib/useSeller';
+import { money } from '../../lib/shop';
+import PageState from '../../components/PageState';
+import SalesChart from '../../components/SalesChart';
 
-const SellerHome = () => {
-    const y = new Date().getFullYear()
-    const [data, setData] = useState()
-    const [year, setYear] = useState(y)
-    const [salesPerMonthInYear, setSalesPerMonthInYear] = useState()
-    const [productsSoldPerMonthInYear, setProductsSoldPerMonthInYear] = useState({})
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-    const monthlySalesFunc = (value, data) => {
-        let newSalesPerMonthInYear = {}, newProductsSoldPerMonthInYear = {};
-        for (let key in data.salesPerMonth) {
-            const [month, yearInKey] = key.split('-').map(Number);
-            if (yearInKey === Number(value)) {
-                newSalesPerMonthInYear[month] = data.salesPerMonth[key];
-                newProductsSoldPerMonthInYear[month] = data.productsPerMonth[key];
-            }
-        }
-        setSalesPerMonthInYear(newSalesPerMonthInYear)
-        setProductsSoldPerMonthInYear(newProductsSoldPerMonthInYear)
-        setYear(value)
+export default function SellerHome() {
+    const { data, error } = useSeller('/home/view-sales-statistics');
+    const [measure, setMeasure] = useState('sales');
+    const [year, setYear] = useState(String(new Date().getFullYear()));
+    if (!data) return <PageState error={error} />;
 
-    }
-    useEffect(() => {
-        axios.get("http://localhost:3000/shoppingApp/seller/home/view-sales-statistics", {
-            headers: {
-                Authorization: `Bearer ${localStorage.getItem("token")}`
-            }
-        })
-            .then((res) => {
-                console.log(res)
-                setData(res.data)
-                monthlySalesFunc(year, res.data)
-
-            })
-            .catch((err) => {
-                console.log(err)
-            })
-    }, [])
-    const formatCompactNumber = (number) => {
-        if (number < 100000) {
-            return number;
-        } else if (number >= 100000 && number < 1000000) {
-            return `${parseFloat(number / 1000)} K`;
-        } else if (number >= 1000000 && number < 1000000000) {
-            return `${parseFloat(number / 1000000)} M`;
-        } else if (number >= 1000000000 && number < 1000000000000) {
-            return `${parseFloat(number / 1000000000)} B`;
-        } else {
-            return `${parseFloat(number / 1000000000000)} T`;
-        }
-    }
+    const sales = measure === 'sales';
+    const monthly = sales ? data.salesPerMonth : data.productsPerMonth;
+    const values = MONTHS.map((_, i) => monthly[`${i + 1}-${year}`] || 0);
+    const years = [...new Set([...Object.keys(data.salesPerYear), String(new Date().getFullYear())])].sort();
+    const format = sales ? money : (n) => `${n} sold`;
 
     return (
-        <div>
-            {data && salesPerMonthInYear && productsSoldPerMonthInYear ? <div className='mt-5'>
-                <div className='grid grid-cols-11 text-center h-48'>
-                    <div className='col-span-1 bg-white'></div>
-                    <div className="col-span-3 border border-black rounded-l-lg bg-stone-300 flex items-center justify-center">
-                        <Link className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-700" to="/shoppingApp/seller/products">Products Added</Link>
-                    </div>
-                    <div className="col-span-3 border-y border-black bg-stone-300 flex items-center justify-center">
-                        <Link className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-700" to="/shoppingApp/seller/add-product">Add a product</Link>
-                    </div>
-                    <div className="col-span-3 border border-black rounded-r-lg bg-stone-300 flex items-center justify-center">
-                        <Link className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-700" to="/shoppingApp/seller/view-orders">View Orders</Link>
-                    </div>
-                    <div className='col-span-1 bg-white'></div>
-                </div>
-                <div className='text-center mt-10'>
-                    <span className='text-2xl'>Sales Statistics</span>
-                    <div className='flex justify-evenly my-5 border border-black mx-[9%] py-3'>
-                        <div>Total Earnings <div className='text-xl font-semibold mt-1'>{formatCompactNumber(data.totalSales)}</div></div>
-                        <div>Total Products Sold<div className='text-xl font-semibold mt-1'>{formatCompactNumber(data.totalProductsSold)}</div></div>
-                    </div>
-
-                    <div className='flex justify-evenly my-10'>
-                        <SalesPerYear SalesPerYear={data.salesPerYear} />
-                        <ProductsSoldPerYear ProductsSoldPerYear={data.productsPerYear} />
-                    </div>
-                    <span className='text-xl mt-5'>Monthly Statistics for </span>
-                    <select className='border hover:border-black' onChange={(e) => (monthlySalesFunc(e.target.value, data))} name="" id="" defaultValue={year}>
-                        {Object.keys(data.salesPerYear).map((key) => (
-                            <option key={key} value={key}>{key}</option>
+        <>
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+                <h1 className="h-page">Dashboard</h1>
+                <Link to="/shoppingApp/seller/add-product" className="btn-primary">Add product</Link>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+                <div className="rounded-3xl bg-espresso p-7 text-cream"><p className="text-sm text-cream/60">Total earnings</p><p className="mt-2 font-display text-5xl font-light">{money(data.totalSales)}</p></div>
+                <div className="rounded-3xl bg-sand p-7"><p className="text-sm">Products sold</p><p className="mt-2 font-display text-5xl font-light">{data.totalProductsSold}</p></div>
+            </div>
+            <section className="panel mt-4">
+                <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex gap-2">
+                        {[['sales', 'Earnings'], ['units', 'Units sold']].map(([id, label]) => (
+                            <button key={id} aria-pressed={measure === id} onClick={() => setMeasure(id)} className={measure === id ? 'chip-on' : 'chip'}>{label}</button>
                         ))}
-                    </select>
-                    <div className='flex justify-evenly mt-5'>
-                        <SalesPerMonth SalesPerMonth={salesPerMonthInYear} />
-                        <ProductsSoldPerMonth ProductsSoldPerMonth={productsSoldPerMonthInYear} />
-
                     </div>
+                    <label className="flex items-center gap-2 text-sm">Year
+                        <select value={year} onChange={(e) => setYear(e.target.value)} className="field !w-auto !rounded-full !py-2">{years.map((y) => <option key={y}>{y}</option>)}</select>
+                    </label>
                 </div>
-
-            </div> : <LoadingSpinner />}
-        </div>
-    )
+                <SalesChart labels={MONTHS} values={values} format={format} />
+                {!data.totalProductsSold && <p className="mt-4 text-sm text-muted">No sales yet. They appear here after your first order.</p>}
+            </section>
+        </>
+    );
 }
-
-export default SellerHome

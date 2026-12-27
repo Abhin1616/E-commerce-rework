@@ -1,72 +1,34 @@
-import axios from 'axios'
-import React, { useEffect, useState } from 'react'
-import LoadingSpinner from '../../components/LoadingSpinner'
-import { useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom';
+import { useSeller } from '../../lib/useSeller';
+import { money } from '../../lib/shop';
+import { dateTime } from '../../lib/format';
+import PageState from '../../components/PageState';
 
-const SellerOrders = () => {
-    const navigate = useNavigate()
-    const [orders, setOrders] = useState()
-    const [showPage, setShowPage] = useState("all")
-    const [orderDetails, setOrderDetails] = useState()
-    useEffect(() => {
-        axios.get("http://localhost:3000/shoppingApp/seller/home/view-orders", {
-            headers: {
-                Authorization: `Bearer ${localStorage.getItem('token')}`
-            }
-        })
-            .then((res) => {
-                console.log(res)
-                setOrders(res.data.sellerOrders)
-            })
-            .catch((err) => {
-                console.log(err)
-            })
-
-    }, [])
-
-    const formatTime = (time) => {
-        const createdAt = new Date(time);
-        const options = { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' };
-        const formattedDate = createdAt.toLocaleDateString('en-IN', options);
-
-        return formattedDate;
-
-    }
+export default function SellerOrders() {
+    const { data, error } = useSeller('/home/view-orders');
+    if (!data) return <PageState error={error} />;
+    const orders = data.sellerOrders;
 
     return (
-        <div>
-            {orders ? <div className="h-full pb-20 min-h-[90vh] bg-gray-100 pt-10">
-                <h1 className=" mb-10 text-center text-3xl font-semibold">Orders</h1>
-                <div className="mx-auto max-w-6xl justify-center px-6 md:flex md:space-x-6 xl:px-0">
-                    <div className="rounded-lg md:w-full">
-                        <div className="rounded-lg bg-white p-6 py-8 shadow-md flex flex-col mb-3">
-                            <table className="table-fixed text-left mx-5 ">
-                                <thead className='text-lg '>
-                                    <tr>
-                                        <th className='mb-3 pl-3'>Order ID</th>
-                                        <th className='mb-3'>Customer Name</th>
-                                        <th className='mb-3'>Customer Phone</th>
-                                        <th className='mb-3'>Ordered Time</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {orders.map((order) => (
-                                        <tr key={order._id} className='hover:bg-stone-200 cursor-pointer' onClick={() => (navigate(`/shoppingApp/seller/view-orders/${order._id}`))}>
-                                            <td className='px-3 py-2 w-[25%]'>{order._id}</td>
-                                            <td className='py-2 w-[25%]'>{order.customer.name}</td>
-                                            <td className='py-2 w-[25%]'>{order.customer.phone}</td>
-                                            <td className='py-2 w-[20%]'>{formatTime(order.createdAt)}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </div> : <LoadingSpinner />}
-
-        </div>
-    )
+        <>
+            <h1 className="h-page mb-6">Orders</h1>
+            {!orders.length && <p className="panel text-sm text-muted">No orders yet. They appear here when someone buys your product.</p>}
+            <ul className="space-y-3">
+                {orders.map((order) => (
+                    <li key={order._id}>
+                        <Link to={`/shoppingApp/seller/view-orders/${order._id}`} className="flex flex-wrap items-center gap-4 rounded-3xl bg-white p-5 text-sm transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-espresso/10">
+                            <span className="flex -space-x-4">
+                                {order.products.slice(0, 3).map((item) => <img key={item.product._id} src={item.product.image?.[0]?.url} alt="" className="h-14 w-14 rounded-full bg-tile object-contain p-1 ring-2 ring-white" />)}
+                            </span>
+                            <span className="min-w-[10rem] flex-1">
+                                <span className="block font-semibold">{order.customer?.name || 'Deleted account'}</span>
+                                <span className="text-muted">{dateTime(order.createdAt)} · #{order._id.slice(-6)}</span>
+                            </span>
+                            <span className="font-semibold">{money(order.products.reduce((sum, item) => sum + item.total, 0))}</span>
+                        </Link>
+                    </li>
+                ))}
+            </ul>
+        </>
+    );
 }
-
-export default SellerOrders

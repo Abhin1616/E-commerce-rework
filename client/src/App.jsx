@@ -1,4 +1,5 @@
-import { Route, Routes, useNavigate } from "react-router-dom"
+import { useEffect } from "react"
+import { Navigate, Route, Routes, useLocation } from "react-router-dom"
 import CustomerRegister from "./pages/Customer/CustomerRegister"
 import CustomerLogin from "./pages/Customer/CustomerLogin"
 import CustomerHome from "./pages/Customer/CustomerHome"
@@ -13,7 +14,6 @@ import SellerViewAddedProducts from "./pages/Seller/SellerViewAddedProducts"
 import SellerViewProduct from "./pages/Seller/SellerViewProduct"
 import Navbar from "./pages/Navbar"
 import CustomerCart from "./pages/Customer/CustomerCart"
-import { useState, useRef } from "react"
 import CustomerProfile from "./pages/Customer/CustomerProfile"
 import CustomerCheckout from "./pages/Customer/CustomerCheckout"
 import CustomerAddAddress from "./pages/Customer/CustomerAddAddress"
@@ -23,22 +23,26 @@ import CustomerOrders from "./pages/Customer/CustomerOrders"
 import SellerOrders from "./pages/Seller/SellerOrders"
 import SellerViewSingleOrder from "./pages/Seller/SellerViewSingleOrder"
 import NotFoundTemplate from "./components/NotFoundTemplate"
+import CustomerShop from "./pages/Customer/CustomerShop"
+import CartDrawer from "./components/CartDrawer"
+import Footer from "./components/Footer"
+import { useSmoothScroll } from "./lib/useSmoothScroll"
 function App() {
-
-
-  const [searchTerm, setSearchTerm] = useState("");
-  const [category, setCategory] = useState("All");
-  const [selectedCategory, setSelectedCategory] = useState("All");
-  const searchRef = useRef(null);
+  useSmoothScroll();
+  const { pathname } = useLocation();
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   return (
-    <div>
-      <Navbar setSearchTerm={setSearchTerm} setCategory={setCategory} setSelectedCategory={setSelectedCategory} selectedCategory={selectedCategory} />
+    <div className="flex min-h-screen flex-col">
+      <Navbar />
+      <main key={pathname} className="page-in flex-1">
       <Routes>
         <Route path="/shoppingApp/register" element={<CustomerRegister />}></Route>
         <Route path="/shoppingApp/seller/register" element={<SellerRegister />}></Route>
         <Route path="/shoppingApp/login" element={<CustomerLogin />}></Route>
         <Route path="/shoppingApp/seller/login" element={<SellerLogin />}></Route>
-        <Route path="/shoppingApp/home" element={<CustomerHome key={searchTerm + category} setSearchTerm={setSearchTerm} searchTerm={searchTerm} setSelectedCategory={setSelectedCategory} selectedCategory={selectedCategory} category={category} searchRef={searchRef} />}></Route>
+        <Route path="/" element={<Navigate to="/shoppingApp/home" replace />}></Route>
+        <Route path="/shoppingApp/home" element={<CustomerHome />}></Route>
+        <Route path="/shoppingApp/shop" element={<CustomerShop />}></Route>
 
         <Route path="/shoppingApp/products/:productId" element={<CustomerViewProduct />}></Route>
         <Route path="/shoppingApp/seller/home" element={<SellerIsAuthenticated><SellerHome /></SellerIsAuthenticated>}></Route>
@@ -57,7 +61,9 @@ function App() {
         <Route path="/shoppingApp/view-order-history" element={<CustomerOrders />}></Route>
         <Route path="*" element={<NotFoundTemplate />} />
       </Routes>
-
+      </main>
+      <Footer />
+      <CartDrawer />
     </div>
   )
 }

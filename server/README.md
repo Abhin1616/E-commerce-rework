@@ -23,3 +23,8 @@ Express and MongoDB API.
 - Rate limit counts are kept in memory, so they reset on restart and are not shared between servers.
 - Payments are not connected to a payment provider.
 - Large DDoS attacks have to be stopped before they reach the app, by the host or a service such as Cloudflare.
+
+## Sample products
+
+`npm run seed` adds about 150 sample products. Running it again updates them instead of adding copies.
+Product data and photos come from [DummyJSON](https://github.com/Ovi/DummyJSON) (MIT licence).

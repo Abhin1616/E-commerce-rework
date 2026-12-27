@@ -1,37 +1,17 @@
-
-import React, { useEffect, useState } from 'react';
-import axios from 'axios';
+import { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import LoadingSpinner from "../../components/LoadingSpinner.jsx"
-import { enqueueSnackbar } from 'notistack'
-const SellerIsAuthenticated = ({ children }) => {
-    const [isAuthenticated, setIsAuthenticated] = useState(null);
+import { sellerApi } from '../../lib/api';
+import PageState from '../../components/PageState';
+import SellerLayout from '../../components/SellerLayout';
+
+export default function SellerIsAuthenticated({ children }) {
+    const [ok, setOk] = useState(null);
 
     useEffect(() => {
-        axios.get('http://localhost:3000/shoppingApp/seller/verify-token', {
-            headers: {
-                Authorization: `Bearer ${localStorage.getItem('token')}`
-            }
-        })
-            .then(() => setIsAuthenticated(true))
-            .catch(() => setIsAuthenticated(false));
+        sellerApi.get('/verify-token').then(() => setOk(true)).catch(() => setOk(false));
     }, []);
 
-    if (isAuthenticated === null) {
-        return <LoadingSpinner />; // or a loading spinner
-    }
-
-    if (!isAuthenticated) {
-        enqueueSnackbar("Please Log in", {
-            variant: 'error', autoHideDuration: 1500, anchorOrigin: {
-                vertical: 'top',
-                horizontal: 'center'
-            }
-        })
-        return <Navigate to="/shoppingApp/seller/login" replace={true} />;
-    }
-
-    return <>{children}</>;
-};
-
-export default SellerIsAuthenticated;
+    if (ok === null) return <div className="wrap pt-10"><PageState /></div>;
+    if (!ok) return <Navigate to="/shoppingApp/seller/login" replace />;
+    return <SellerLayout>{children}</SellerLayout>;
+}
