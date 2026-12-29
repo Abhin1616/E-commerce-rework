@@ -28,3 +28,9 @@ Express and MongoDB API.
 
 `npm run seed` adds about 150 sample products. Running it again updates them instead of adding copies.
 Product data and photos come from [DummyJSON](https://github.com/Ovi/DummyJSON) (MIT licence).
+
+### Demo accounts
+
+Set `DEMO_PASSWORD` in `.env`, then run `npm run seed:demo`. It creates the sign-ins `demoshopper` and `demoseller`
+and gives the seller some of the sample products. To give them to a seller you already have, run
+`npm run seed:demo -- <seller id>`.

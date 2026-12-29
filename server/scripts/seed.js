@@ -1,6 +1,7 @@
 // Fills the shop with sample products: npm run seed
 // Product data and photos come from DummyJSON (https://github.com/Ovi/DummyJSON, MIT licence).
-// Safe to run again: it only adds or updates the products of its own "Sample Store" seller.
+// Safe to run again: it only adds or updates the products of its own "Sample Store" seller,
+// and leaves alone any that have been moved to another seller.
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
@@ -24,14 +25,18 @@ try {
         }), `${randomUUID()}aA1!`);
     }
 
-    await Product.bulkWrite(products.map(({ images, quantity, ...details }) => ({
+    // Sample products that now belong to another seller (see seedDemo.js) must not be added a second time.
+    const moved = new Set(await Product.find({ seller: { $ne: seller._id }, 'image.filename': 'sample-0' }).distinct('productName'));
+    const own = products.filter((p) => !moved.has(p.productName));
+
+    await Product.bulkWrite(own.map(({ images, quantity, ...details }) => ({
         updateOne: {
             filter: { seller: seller._id, productName: details.productName },
             update: { $set: { ...details, quantity, isAvailable: true, image: images.map((url, i) => ({ url, filename: `sample-${i}` })) } },
             upsert: true,
         },
     })));
-    console.log(`Added or updated ${products.length} sample products.`);
+    console.log(`Added or updated ${own.length} sample products.`);
 } catch (error) {
     console.error('Seeding failed:', error.message);
     process.exitCode = 1;
