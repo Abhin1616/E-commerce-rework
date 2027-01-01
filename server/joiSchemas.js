@@ -104,6 +104,11 @@ const productSchema = Joi.object({
     category: Joi.string().required(),
 }).unknown(true);
 
+const quickEditSchema = Joi.object({
+    price: Joi.number().integer().min(1).max(10000000),
+    quantity: Joi.number().integer().min(0).max(100000),
+}).min(1).unknown(false);
+
 const addressSchema = Joi.object({
     addressType: Joi.string().valid("home", "work").required(),
     buildingName: Joi.string().required(),
@@ -135,4 +140,4 @@ const orderSchema = Joi.object({
 }).unknown(true);
 
 
-export { loginSchema, customerSchema, sellerSchema, productSchema, addressSchema, customerEditSchema, sellerEditSchema, orderSchema };
+export { loginSchema, customerSchema, sellerSchema, productSchema, addressSchema, customerEditSchema, sellerEditSchema, orderSchema, quickEditSchema };

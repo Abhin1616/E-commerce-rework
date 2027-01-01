@@ -8,6 +8,7 @@ import Address from '../models/address.js';
 import { reserveStock, releaseStock } from '../services/stock.js';
 import { orderPrice } from '../utils/pricing.js';
 import { pagination, escapeRegex } from '../utils/query.js';
+import { cancelOrder } from '../services/orders.js';
 
 const ownsAddress = (customer, addressId) => customer.address.some((id) => id.toString() === String(addressId));
 
@@ -321,7 +322,7 @@ export const orderHistory = async (req, res) => {
             const options = { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' };
 
             const formattedDate = `Ordered on ${createdAt.toLocaleDateString(undefined, options)}`;
-            otherDetails.push([order.payment, order.shippingAddress, formattedDate, order._id])
+            otherDetails.push([order.payment, order.shippingAddress, formattedDate, order._id, order.createdAt])
         }
 
         res.status(200).json({ otherDetails, allOrderedProducts });
@@ -462,5 +463,12 @@ export const deleteAddress = async (req, res) => {
     }
 }
 
-
-
+export const cancelMyOrder = async (req, res) => {
+    try {
+        const cancelled = await cancelOrder(req.params.orderId, req.user._id);
+        if (!cancelled) return sendError(res, 409, 'This order can no longer be cancelled');
+        res.json({ message: 'Order cancelled' });
+    } catch (error) {
+        fail(res, error);
+    }
+}

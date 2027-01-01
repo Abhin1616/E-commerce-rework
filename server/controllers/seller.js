@@ -1,14 +1,12 @@
 import { sendError, fail } from '../utils/errors.js';
 import Seller from '../models/seller.js';
 import jwt from 'jsonwebtoken';
-import { productSchema, sellerEditSchema } from '../joiSchemas.js';
+import { productSchema, sellerEditSchema, quickEditSchema } from '../joiSchemas.js';
+import { pagination } from '../utils/query.js';
+import { NEXT_STATUS, ORDER_STATUSES, advanceOrder, itemFilter, sellerProductIds } from '../services/orders.js';
+import { salesSummary } from '../services/sales.js';
 import Product from '../models/product.js';
 import Order from '../models/order.js';
-
-// A filter for orders that include at least one of this seller's products.
-const containsProductsOf = async (sellerId) => ({
-    'products.product': { $in: await Product.find({ seller: sellerId }).distinct('_id') },
-});
 
 export const register = async (req, res) => {
     try {
@@ -226,33 +224,60 @@ export const toggleIsAvailable = async (req, res) => {
 
 export const viewOrders = async (req, res) => {
     try {
-        const allOrders = await Order.find(await containsProductsOf(req.user._id))
-            .sort({ createdAt: -1 })
-            .populate(['products.product', { path: 'customer', select: 'name email phone' }]);
-        const sellerOrders = allOrders.map(order => {
-            // Filter the products in the order to only include those sold by the current user
-            const sellerProducts = order.products.filter(product =>
-                product.product.seller.toString() === req.user._id.toString()
-            );
-            // Return a new object that contains the order info and only the products sold by the current user
-            return { ...order._doc, products: sellerProducts };
-        }).filter(order => order.products.length > 0); // Remove orders that don't contain any products sold by the current user
+        const { status } = req.query;
+        if (status && !ORDER_STATUSES.includes(status)) return sendError(res, 400, 'Unknown status');
+        const { skip, limit } = pagination(req.query);
+        const ids = await sellerProductIds(req.user._id);
+        const mine = new Set(ids.map(String));
 
+        const [orders, total, ...counts] = await Promise.all([
+            Order.find(itemFilter(ids, status)).sort({ createdAt: -1 }).skip(skip).limit(limit)
+                .populate(['products.product', { path: 'customer', select: 'name email phone' }]),
+            Order.countDocuments(itemFilter(ids, status)),
+            ...ORDER_STATUSES.map((s) => Order.countDocuments(itemFilter(ids, s))),
+        ]);
 
-        res.status(200).json({ sellerOrders });
+        res.json({
+            sellerOrders: orders.map((order) => sellerView(order, mine)),
+            total,
+            pages: Math.max(1, Math.ceil(total / limit)),
+            counts: Object.fromEntries(ORDER_STATUSES.map((s, i) => [s, counts[i]])),
+        });
     } catch (error) {
         fail(res, error);
     }
 }
 
+// What a seller may see of an order: their own items, and not the total the buyer paid others.
+const sellerView = (order, mine) => {
+    const { _id, createdAt, customer, shippingAddress, payment, products } = order.toJSON();
+    return {
+        _id, createdAt, customer, shippingAddress,
+        payment: { paymentMethod: payment.paymentMethod },
+        products: products.filter((item) => item.product && mine.has(String(item.product._id))),
+    };
+};
+
 export const viewSingleOrder = async (req, res) => {
     try {
         // Finds the order only if it includes something this seller sells.
-        const filter = { _id: req.params.orderId, ...(await containsProductsOf(req.user._id)) };
-        const order = await Order.findOne(filter).populate(['products.product', { path: 'customer', select: 'name email phone' }]);
+        const ids = await sellerProductIds(req.user._id);
+        const order = await Order.findOne({ _id: req.params.orderId, ...itemFilter(ids) })
+            .populate(['products.product', { path: 'customer', select: 'name email phone' }]);
         if (!order) return sendError(res, 404, 'Order not found');
-        order.products = order.products.filter((item) => item.product.seller.toString() === req.user._id.toString());
-        res.json(order);
+        res.json(sellerView(order, new Set(ids.map(String))));
+    } catch (error) {
+        fail(res, error);
+    }
+}
+
+export const updateOrderStatus = async (req, res) => {
+    try {
+        const { status } = req.body;
+        if (!Object.values(NEXT_STATUS).includes(status)) return sendError(res, 400, 'Unknown status');
+        const moved = await advanceOrder(req.params.orderId, req.user._id, status);
+        if (!moved) return sendError(res, 409, 'This order has changed. Refresh the page and try again.');
+        res.json({ message: `Marked as ${status}` });
     } catch (error) {
         fail(res, error);
     }
@@ -260,58 +285,21 @@ export const viewSingleOrder = async (req, res) => {
 
 export const viewSalesStatistics = async (req, res) => {
     try {
-        // Fetch all orders and populate the product details
-        const allOrders = await Order.find(await containsProductsOf(req.user._id)).populate('products.product');
-        let totalSales = 0;
-        let totalProductsSold = 0;
-        let salesPerMonth = {};
-        let salesPerYear = {};
-        let productsPerMonth = {};
-        let productsPerYear = {};
-
-        // Loop over each order
-        allOrders.forEach(order => {
-            // Get the month and year when the order was created
-            const monthYear = `${order.createdAt.getMonth() + 1}-${order.createdAt.getFullYear()}`;
-            const year = order.createdAt.getFullYear().toString();
-
-            // Initialize if not already done
-            if (!salesPerMonth[monthYear]) {
-                salesPerMonth[monthYear] = 0;
-            }
-            if (!salesPerYear[year]) {
-                salesPerYear[year] = 0;
-            }
-            if (!productsPerMonth[monthYear]) {
-                productsPerMonth[monthYear] = 0;
-            }
-            if (!productsPerYear[year]) {
-                productsPerYear[year] = 0;
-            }
-
-            // Loop over each product in the order
-            order.products.forEach(product => {
-                // If the seller of the product is the current user, add to the totals
-                if (product.product.seller.toString() === req.user._id.toString()) {
-                    const productTotal = product.total;
-                    totalSales += productTotal;
-                    totalProductsSold += product.quantity;
-
-                    // Add to the monthly and yearly sales
-                    salesPerMonth[monthYear] += productTotal;
-                    salesPerYear[year] += productTotal;
-
-                    // Add to the monthly and yearly products sold
-                    productsPerMonth[monthYear] += product.quantity;
-                    productsPerYear[year] += product.quantity; // New line
-                }
-            });
-        });
-
-        // Send the response
-        res.status(200).json({ totalSales, totalProductsSold, salesPerMonth, salesPerYear, productsPerMonth, productsPerYear }); // New parameter
+        res.json(await salesSummary(req.user._id));
     } catch (error) {
         fail(res, error);
     }
 }
 
+// Price and stock edited straight from the product list.
+export const quickEditProduct = async (req, res) => {
+    try {
+        const { error, value } = quickEditSchema.validate(req.body);
+        if (error) return sendError(res, 400, error.details[0].message);
+        const product = await Product.findOneAndUpdate({ _id: req.params.productId, seller: req.user._id }, { $set: value }, { new: true });
+        if (!product) return sendError(res, 404, 'Product not found');
+        res.json({ product, message: 'Saved' });
+    } catch (error) {
+        fail(res, error);
+    }
+}

@@ -11,7 +11,7 @@ const LINKS = [
 
 export default function SellerLayout({ children }) {
     return (
-        <div className="wrap grid gap-8 pt-8 lg:grid-cols-[13rem_1fr]">
+        <div className="wrap grid grid-cols-1 gap-8 pt-8 lg:grid-cols-[13rem_1fr]">
             <nav aria-label="Seller" className="no-scrollbar flex gap-1 overflow-x-auto lg:sticky lg:top-24 lg:flex-col lg:self-start">
                 {LINKS.map(({ to, label, icon: Icon }) => (
                     <NavLink key={to} to={to} className={({ isActive }) => `flex items-center gap-3 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-medium transition ${isActive ? 'bg-espresso text-cream' : 'hover:bg-white'}`}>

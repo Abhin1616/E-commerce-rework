@@ -9,10 +9,15 @@ Express and MongoDB API.
 3. `npm run dev`
 4. `npm test`
 
+`npm test` also runs a full order test if `TEST_MONGODB_URL` points to a database whose name ends in `_test`.
+That database is wiped by the test.
+
 ## Choices
 
 - **Tokens:** logging out raises `tokenVersion`, which rejects every older token.
 - **Stock:** each item is checked and reduced in one database operation, so the last unit cannot be sold twice.
+- **Orders:** each item moves from placed to packed, shipped and delivered, one step at a time. A shopper can cancel
+  until something has shipped, and the stock goes back. Orders made before this feature count as placed.
 - **Prices:** order totals are calculated on the server.
 - **Ownership:** customers reach only their own addresses, sellers only their own products and orders.
 - **Limits:** rate limits per IP, a 100 KB request body, 2 MB images and 50 products per page.

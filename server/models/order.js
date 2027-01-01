@@ -19,7 +19,16 @@ const orderSchema = new mongoose.Schema({
         total: {
             type: Number,
             required: true,
-        }
+        },
+        status: {
+            type: String,
+            enum: ['placed', 'packed', 'shipped', 'delivered', 'cancelled'],
+            default: 'placed'
+        },
+        packedAt: Date,
+        shippedAt: Date,
+        deliveredAt: Date,
+        cancelledAt: Date
     }],
     payment: {
         totalPrice: {
@@ -72,6 +81,7 @@ const orderSchema = new mongoose.Schema({
 
 orderSchema.index({ 'products.product': 1 });
 orderSchema.index({ createdAt: -1 });
+orderSchema.index({ customer: 1, createdAt: -1 });
 
 const Order = mongoose.model('Order', orderSchema);
 export default Order
