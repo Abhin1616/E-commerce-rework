@@ -24,6 +24,8 @@ export default function CustomerCheckout() {
     const [payment, setPayment] = useState('');
     const [placing, setPlacing] = useState(false);
     const [done, setDone] = useState(false);
+    // Sent with the order, so a double click or a retry cannot buy twice.
+    const [requestId] = useState(() => crypto.randomUUID?.()); // only on https or localhost
 
     useEffect(() => {
         api.post('/home/checkout', productId ? { productId } : {})
@@ -75,7 +77,7 @@ export default function CustomerCheckout() {
         setPlacing(true);
         try {
             const address = userDetails.address.find((a) => a._id === addressId);
-            await api.post('/home/products/order', { paymentMethod: payment, address, productId });
+            await api.post('/home/products/order', { paymentMethod: payment, address, productId, requestId });
             setDone(true);
             window.scrollTo({ top: 0 });
             refreshCart();

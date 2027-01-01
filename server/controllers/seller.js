@@ -3,7 +3,7 @@ import Seller from '../models/seller.js';
 import jwt from 'jsonwebtoken';
 import { productSchema, sellerEditSchema, quickEditSchema } from '../joiSchemas.js';
 import { pagination } from '../utils/query.js';
-import { NEXT_STATUS, ORDER_STATUSES, advanceOrder, itemFilter, sellerProductIds } from '../services/orders.js';
+import { CANCEL_REASONS, NEXT_STATUS, ORDER_STATUSES, advanceOrder, cancelBySeller, itemFilter, lateFilter, sellerProductIds } from '../services/orders.js';
 import { salesSummary } from '../services/sales.js';
 import Product from '../models/product.js';
 import Order from '../models/order.js';
@@ -230,16 +230,20 @@ export const viewOrders = async (req, res) => {
         const ids = await sellerProductIds(req.user._id);
         const mine = new Set(ids.map(String));
 
-        const [orders, total, ...counts] = await Promise.all([
-            Order.find(itemFilter(ids, status)).sort({ createdAt: -1 }).skip(skip).limit(limit)
+        const filter = req.query.late ? lateFilter(ids) : itemFilter(ids, status);
+
+        const [orders, total, late, ...counts] = await Promise.all([
+            Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit)
                 .populate(['products.product', { path: 'customer', select: 'name email phone' }]),
-            Order.countDocuments(itemFilter(ids, status)),
+            Order.countDocuments(filter),
+            Order.countDocuments(lateFilter(ids)),
             ...ORDER_STATUSES.map((s) => Order.countDocuments(itemFilter(ids, s))),
         ]);
 
         res.json({
             sellerOrders: orders.map((order) => sellerView(order, mine)),
             total,
+            late,
             pages: Math.max(1, Math.ceil(total / limit)),
             counts: Object.fromEntries(ORDER_STATUSES.map((s, i) => [s, counts[i]])),
         });
@@ -278,6 +282,18 @@ export const updateOrderStatus = async (req, res) => {
         const moved = await advanceOrder(req.params.orderId, req.user._id, status);
         if (!moved) return sendError(res, 409, 'This order has changed. Refresh the page and try again.');
         res.json({ message: `Marked as ${status}` });
+    } catch (error) {
+        fail(res, error);
+    }
+}
+
+export const cancelSellerItems = async (req, res) => {
+    try {
+        const { reason } = req.body;
+        if (!CANCEL_REASONS.includes(reason)) return sendError(res, 400, 'Choose why you are cancelling');
+        const cancelled = await cancelBySeller(req.params.orderId, req.user._id, reason);
+        if (!cancelled) return sendError(res, 409, 'This order has changed. Refresh the page and try again.');
+        res.json({ message: reason === 'cannot_deliver' ? 'Cancelled and put back in stock' : 'Cancelled. Check the stock number for this product.' });
     } catch (error) {
         fail(res, error);
     }

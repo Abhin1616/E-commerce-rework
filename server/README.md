@@ -18,9 +18,22 @@ That database is wiped by the test.
 - **Stock:** each item is checked and reduced in one database operation, so the last unit cannot be sold twice.
 - **Orders:** each item moves from placed to packed, shipped and delivered, one step at a time. A shopper can cancel
   until something has shipped, and the stock goes back. Orders made before this feature count as placed.
+- **Repeated requests:** checkout sends an id with each order. A unique index lets only the first copy buy, so a
+  double click or a retry cannot order twice.
+- **Seller cancellations:** a reason is required. Stock goes back only for "cannot deliver", because missing or
+  damaged units are not there to sell.
+- **Estimates:** dispatch time shows after 5 shipped items, and days of stock left after 3 sales in 30 days.
 - **Prices:** order totals are calculated on the server.
 - **Ownership:** customers reach only their own addresses, sellers only their own products and orders.
 - **Limits:** rate limits per IP, a 100 KB request body, 2 MB images and 50 products per page.
+
+## Tested
+
+`tests/trust.test.js` runs against a real MongoDB with one app server:
+
+- 25 purchases sent at once for 5 units: 5 succeed and stock ends at 0.
+- The same order sent 10 times at once: 1 order is created.
+- A buyer and a seller cancelling together: one succeeds and stock is returned once.
 
 ## Not covered
 

@@ -8,6 +8,15 @@ export const STATUS = {
     cancelled: { label: 'Cancelled', tone: 'bg-red-100 text-red-800' },
 };
 
+export const CANCEL_REASONS = { out_of_stock: 'Out of stock', damaged: 'Item damaged', cannot_deliver: 'Cannot deliver to this address' };
+
+// An order waiting more than two days to ship. Matches LATE_AFTER on the server.
+export const daysWaiting = (order) => {
+    const open = order.products.some((item) => ['placed', 'packed'].includes(item.status || 'placed'));
+    const days = (Date.now() - new Date(order.createdAt)) / 86400000;
+    return open && days > 2 ? Math.floor(days) : 0;
+};
+
 export const statusOf = (item) => item.status || 'placed';
 
 // The button a seller presses to move an item out of its current stage.

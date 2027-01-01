@@ -70,7 +70,7 @@ test('an order from checkout to delivery, and a cancelled one', { skip: !url && 
     assert.equal(stats.daily.length, 30);
     assert.equal(stats.daily.at(-1).revenue, 300);
     assert.equal(stats.topProducts[0].name, 'Mug');
-    assert.equal(stats.lowStock[0].quantity, 5);
+    assert.equal(stats.restock[0].quantity, 5);
     assert.deepEqual([(await orders()).counts.delivered, (await orders()).counts.cancelled], [1, 1]);
 
     const quick = (body, token = seller) => call('PATCH', `/seller/home/products/${product._id}/quick`, body, token);

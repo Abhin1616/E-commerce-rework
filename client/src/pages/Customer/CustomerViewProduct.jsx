@@ -17,6 +17,7 @@ export default function CustomerViewProduct() {
     const [product, setProduct] = useState(null);
     const [error, setError] = useState('');
     const [photo, setPhoto] = useState(0);
+    const [ships, setShips] = useState(null);
     const [viewing, setViewing] = useState(false);
     const [broken, setBroken] = useState([]);
     const [busy, setBusy] = useState(false);
@@ -25,12 +26,13 @@ export default function CustomerViewProduct() {
 
     useEffect(() => {
         setProduct(null);
+        setShips(null);
         setError('');
         setPhoto(0);
         setViewing(false);
         setBroken([]);
         api.get(`/home/products/${productId}`)
-            .then((res) => setProduct(res.data.product))
+            .then((res) => { setProduct(res.data.product); setShips(res.data.dispatchDays); })
             .catch((err) => setError(err.response?.data?.error || errorMessage(err)));
     }, [productId]);
 
@@ -104,6 +106,7 @@ export default function CustomerViewProduct() {
                         <div className="mt-8 border-t border-espresso/10">
                             <Accordion title="About this product" open><p className="whitespace-pre-line">{product.description}</p></Accordion>
                             <Accordion title="Delivery">
+                                {ships && <p>This seller usually ships within {ships === 1 ? 'a day' : `${ships} days`}.</p>}
                                 <p>Free on orders of ₹499 or more, ₹40 below that.</p><p>Cash on delivery adds ₹10.</p>
                             </Accordion>
                         </div>

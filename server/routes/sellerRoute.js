@@ -1,7 +1,7 @@
 import express from 'express'
 import { validate } from '../validate.js';
 import { loginSchema, sellerSchema } from '../joiSchemas.js';
-import { addProduct, editProduct, editProfile, home, login, register, viewAddedProducts, viewProduct, viewProfile, viewOrders, viewSalesStatistics, toggleIsAvailable, viewSingleOrder, updateOrderStatus, quickEditProduct } from '../controllers/seller.js';
+import { addProduct, editProduct, editProfile, home, login, register, viewAddedProducts, viewProduct, viewProfile, viewOrders, viewSalesStatistics, toggleIsAvailable, viewSingleOrder, updateOrderStatus, quickEditProduct, cancelSellerItems } from '../controllers/seller.js';
 import multer from 'multer';
 import { storage } from '../cloudinary/index.js';
 const upload = multer({ storage, limits: { fileSize: 2 * 1024 * 1024, files: 5 } })
@@ -25,6 +25,7 @@ const sellerRoute = (secret) => {
     router.get("/home/view-orders", isAuthenticated, viewOrders)
     router.get("/home/view-orders/:orderId", isAuthenticated, viewSingleOrder)
     router.patch('/home/view-orders/:orderId/status', isAuthenticated, updateOrderStatus);
+    router.post('/home/view-orders/:orderId/cancel', isAuthenticated, cancelSellerItems);
     router.patch('/home/products/:productId/quick', isAuthenticated, quickEditProduct);
     router.get("/home/view-sales-statistics", isAuthenticated, viewSalesStatistics)
     router.route('/home')

@@ -28,7 +28,9 @@ const orderSchema = new mongoose.Schema({
         packedAt: Date,
         shippedAt: Date,
         deliveredAt: Date,
-        cancelledAt: Date
+        cancelledAt: Date,
+        // Set only when the seller cancelled. A buyer's own cancellation has no reason.
+        cancelReason: { type: String, enum: ['out_of_stock', 'damaged', 'cannot_deliver'] }
     }],
     payment: {
         totalPrice: {

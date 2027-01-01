@@ -21,7 +21,7 @@ export default function SellerViewSingleOrder() {
             <p className="mt-1 text-sm text-muted">{dateTime(order.createdAt)}</p>
             <div className="panel mt-6">
                 <OrderTimeline stage={orderStage(order.products)} times={stageTimes(order.products, order.createdAt)} />
-                <div className="mt-5 flex justify-end gap-2 empty:hidden"><SellerOrderActions order={order} onDone={load} fail={fail} /></div>
+                <div className="mt-5 flex flex-wrap justify-end gap-2 empty:hidden"><SellerOrderActions order={order} onDone={load} fail={fail} /></div>
             </div>
             <div className="mt-4 grid items-start gap-4 xl:grid-cols-[1.5fr_1fr]">
                 <ul className="panel divide-y divide-line !py-2">

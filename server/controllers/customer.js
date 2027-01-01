@@ -9,6 +9,8 @@ import { reserveStock, releaseStock } from '../services/stock.js';
 import { orderPrice } from '../utils/pricing.js';
 import { pagination, escapeRegex } from '../utils/query.js';
 import { cancelOrder } from '../services/orders.js';
+import { dispatchDays } from '../services/dispatch.js';
+import CheckoutRequest from '../models/checkoutRequest.js';
 
 const ownsAddress = (customer, addressId) => customer.address.some((id) => id.toString() === String(addressId));
 
@@ -111,7 +113,7 @@ export const viewProduct = async (req, res, next) => {
         if (!product) {
             return res.status(404).json({ error: 'Product not found' });
         }
-        res.json({ product });
+        res.json({ product, dispatchDays: await dispatchDays(product.seller) });
     } catch (error) {
         fail(res, error);
     }
@@ -263,8 +265,9 @@ export const checkout = async (req, res) => {
 
 export const orderProduct = async (req, res) => {
     let reserved;
+    let claim;
     try {
-        const { productId, paymentMethod } = req.body;
+        const { productId, paymentMethod, requestId } = req.body;
         const customer = await Customer.findById(req.user._id);
 
         // Use the saved address, and only if it belongs to this customer.
@@ -277,8 +280,24 @@ export const orderProduct = async (req, res) => {
             : customer.cart.map((item) => ({ productId: item.product, quantity: item.quantity }));
         if (!items.length) return sendError(res, 404, 'Your cart is empty');
 
+        // A double click or a retry sends the same requestId again. Only the first one buys.
+        if (requestId) {
+            const key = { customer: customer._id, key: requestId };
+            try {
+                claim = await CheckoutRequest.create(key);
+            } catch (error) {
+                if (error.code !== 11000) throw error;
+                const first = await CheckoutRequest.findOne(key);
+                if (first?.order) return res.json({ message: 'Order placed successfully!' });
+                return sendError(res, 409, 'This order is still being placed. Check your orders in a moment.');
+            }
+        }
+
         reserved = await reserveStock(items);
-        if (!reserved) return sendError(res, 400, 'Some items are out of stock. Check your cart.');
+        if (!reserved) {
+            await claim?.deleteOne(); // nothing was bought, so the buyer may try again
+            return sendError(res, 400, 'Some items are out of stock. Check your cart.');
+        }
 
         const totalPrice = reserved.reduce((sum, item) => sum + item.total, 0);
         const { _id, ...shippingAddress } = address;
@@ -289,6 +308,8 @@ export const orderProduct = async (req, res) => {
             shippingAddress,
         });
         reserved = null; // the order exists now, so the stock stays taken
+        if (claim) await CheckoutRequest.updateOne({ _id: claim._id }, { order: order._id });
+        claim = null;
 
         customer.orderHistory.push(order);
         if (!productId) customer.cart = [];
@@ -296,6 +317,7 @@ export const orderProduct = async (req, res) => {
         res.json({ message: 'Order placed successfully!' });
     } catch (error) {
         if (reserved) await releaseStock(reserved);
+        if (claim) await claim.deleteOne().catch(() => {});
         fail(res, error);
     }
 }
